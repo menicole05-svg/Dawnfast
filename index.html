@@ -158,6 +158,8 @@ section h2 { font-family: var(--font-display); font-size: 17px; font-weight: 700
 .history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .history li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .history li:last-child { border-bottom: none; }
+.history li.fast-edit { display: block; }
+.edit-row label { display: flex; align-items: center; gap: 6px; }
 .history .when { font-size: 13px; color: var(--muted); }
 .history .dur { font-family: var(--font-mono); font-size: 15px; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 8px; }
 .chip { font-family: var(--font-body); font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
@@ -708,9 +710,10 @@ body.sheet-open { overflow: hidden; }
       <div class="time-cell">
         <span class="eyebrow">Started</span>
         <span class="v" id="startV">—</span>
-        <button class="link" id="editStartBtn" type="button">Edit start time</button>
+        <button class="link" id="editStartBtn" type="button">Edit start / end time</button>
         <div class="edit-row" id="editRow" hidden>
-          <input type="datetime-local" id="startInput" aria-label="Fast start time">
+          <label class="sub">Start <input type="datetime-local" id="startInput" aria-label="Fast start time"></label>
+          <label class="sub">End <input type="datetime-local" id="endInput" aria-label="Planned fast end time"></label>
           <button type="button" id="saveStart" style="padding:6px 12px;font-size:13px">Save</button>
         </div>
       </div>
@@ -1030,6 +1033,38 @@ body.sheet-open { overflow: hidden; }
       <button type="button" id="segWaist" aria-pressed="false">Waist (cm)</button>
     </div>
     <div class="line-chart" id="bodyChart"></div>
+  </section>
+
+  <section class="card" id="healthCard">
+    <h2>Sleep</h2>
+    <div class="line-chart" id="slChart" style="display:flex;gap:6px;align-items:flex-end;min-height:110px"></div>
+    <p class="sub" id="slSummary" style="margin:8px 0 12px"></p>
+    <div class="form-grid three">
+      <label class="field"><span>Night ending</span><input type="date" id="slDate"></label>
+      <label class="field"><span>Hours slept</span><input type="number" id="slHours" min="0.5" max="16" step="0.25" inputmode="decimal"></label>
+    </div>
+    <div class="chips-row" id="slQ" role="group" aria-label="How rested do you feel?" style="margin:8px 0">
+      <button type="button" class="chip-btn" data-q="1" aria-pressed="false">😫 Tired</button>
+      <button type="button" class="chip-btn" data-q="2" aria-pressed="false">😕 Meh</button>
+      <button type="button" class="chip-btn" data-q="3" aria-pressed="false">😐 OK</button>
+      <button type="button" class="chip-btn" data-q="4" aria-pressed="false">🙂 Good</button>
+      <button type="button" class="chip-btn" data-q="5" aria-pressed="false">😄 Great</button>
+    </div>
+    <div class="set-actions"><button type="button" class="save-pill" id="slSave">Save sleep</button></div>
+  </section>
+
+  <section class="card">
+    <h2 style="display:flex;align-items:center;justify-content:space-between;gap:10px">Cycle<button type="button" class="chip-btn" id="cyToggle" aria-pressed="false">Turn on</button></h2>
+    <p class="sub" style="margin:0 0 8px">Optional. Private on your phone. It's an estimate to help you plan, not medical advice, and cycles vary.</p>
+    <div id="cyBody" hidden>
+      <div class="body-sum" id="cyStatus" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"></div>
+      <div class="edit-row" style="margin-top:12px">
+        <label class="sub">First day of last period <input type="date" id="cyDate"></label>
+        <button type="button" class="save-pill" id="cySave">Save</button>
+        <button type="button" class="chip-btn" id="cyToday">Started today</button>
+        <button type="button" class="link" id="cyUndo">Undo last</button>
+      </div>
+    </div>
   </section>
 
   <section class="card">
@@ -1913,6 +1948,7 @@ Stretching|Full body|Bodyweight|dur|2.3
     if (diff === 0) return "Today"; if (diff === 1) return "Tomorrow"; if (diff === -1) return "Yesterday";
     return dayFmt.format(d);
   }
+  let editFastIdx = -1;
   function toLocalInput(t) {
     const d = new Date(t);
     return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
@@ -2099,14 +2135,31 @@ Stretching|Full body|Bodyweight|dur|2.3
     h.slice(0, 20).forEach((f, i) => {
       const len = f.end - f.start, hit = len >= f.goal * H;
       const li = document.createElement("li");
+      if (i === editFastIdx) {
+        li.className = "fast-edit";
+        li.innerHTML = '<div class="edit-row"><label class="sub">Start <input type="datetime-local" class="fe-s" value="' + toLocalInput(f.start) + '"></label>' +
+          '<label class="sub">End <input type="datetime-local" class="fe-e" value="' + toLocalInput(f.end) + '"></label>' +
+          '<button type="button" class="fe-save" style="padding:6px 12px;font-size:13px">Save</button><button type="button" class="link fe-cancel">Cancel</button></div>';
+        li.querySelector(".fe-cancel").onclick = () => { editFastIdx = -1; renderStats(); };
+        li.querySelector(".fe-save").onclick = () => {
+          const a = new Date(li.querySelector(".fe-s").value).getTime(), b = new Date(li.querySelector(".fe-e").value).getTime();
+          if (!a || !b || isNaN(a) || isNaN(b)) { toast("Pick a valid start and end"); return; }
+          if (b <= a) { toast("End has to be after the start"); return; }
+          if (b > Date.now()) { toast("End time can't be in the future"); return; }
+          if (b - a > 96 * H) { toast("That's longer than 96 hours. Please check the dates"); return; }
+          f.start = a; f.end = b; state.history.sort((x, y) => y.end - x.end); editFastIdx = -1; save(); renderStats(); toast("Fast updated");
+        };
+        ul.appendChild(li); return;
+      }
       li.innerHTML = '<div><div style="font-weight:700">' + relDay(f.end) + '</div><div class="when">' +
         timeFmt.format(f.start) + ' → ' + timeFmt.format(f.end) + ' · ' + f.goal + 'h plan</div></div>' +
         '<div class="dur">' + fmtHM(len) + '<span class="chip ' + (hit ? "hit" : "miss") + '">' + (hit ? "Goal ✓" : Math.round(len / (f.goal * H) * 100) + "%") + '</span>' +
-        '<button class="del" type="button" aria-label="Delete this fast" data-i="' + i + '">×</button></div>';
+        '<button class="del edit" type="button" aria-label="Edit this fast" data-i="' + i + '">✎</button><button class="del" type="button" aria-label="Delete this fast" data-i="' + i + '">×</button></div>';
       ul.appendChild(li);
     });
-    ul.querySelectorAll(".del").forEach(b => b.onclick = () => {
-      state.history.splice(+b.dataset.i, 1); save(); renderStats(); toast("Fast deleted");
+    ul.querySelectorAll(".del.edit").forEach(b => b.onclick = () => { editFastIdx = +b.dataset.i; renderStats(); });
+    ul.querySelectorAll(".del:not(.edit)").forEach(b => b.onclick = () => {
+      editFastIdx = -1; state.history.splice(+b.dataset.i, 1); save(); renderStats(); toast("Fast deleted");
     });
 
     $("demo").hidden = !state.demo;
@@ -4063,10 +4116,93 @@ Stretching|Full body|Bodyweight|dur|2.3
     state.creatine.dose = Math.round(v * 2) / 2; save(); renderCreatine(); toast("Daily dose set to " + state.creatine.dose + " g");
   };
 
+  /* ---------- Sleep & cycle ---------- */
+  const HL = () => { const h = state.health = state.health || {}; h.sleep = h.sleep || {}; h.cycle = h.cycle || { on: false, len: 28, starts: [] }; return h; };
+  const DAYMS = 86400000;
+  const startOfDay = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  function parseDateInput(v) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : NaN; }
+  const dateInputVal = t => { const d = new Date(t); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+  /* Short sleep slows recovery a little; plenty of sleep speeds it up a little. Uses the last two nights you logged. */
+  function sleepFactor() {
+    const sl = HL().sleep, vals = [0, 1].map(i => sl[dayKey(Date.now() - i * DAYMS)]).filter(Boolean).map(x => +x.h);
+    if (!vals.length) return { mult: 1, avg: 0, n: 0 };
+    const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+    return { mult: avg < 6 ? 1.25 : avg < 7 ? 1.1 : avg >= 8 ? 0.95 : 1, avg, n: vals.length };
+  }
+  const PHASES = [
+    { n: "Period", tip: "Go by how you feel. Lighter days and gentle movement are fine." },
+    { n: "Follicular", tip: "Energy often feels higher, so harder sessions may feel good if you're up for it." },
+    { n: "Ovulation window", tip: "Many people feel strong now. Warm up well." },
+    { n: "Luteal", tip: "Tiredness and appetite can rise. Sleep and protein help, and it's okay to ease intensity." }
+  ];
+  function cycleInfo() {
+    const c = HL().cycle; if (!c.on || !c.starts.length) return null;
+    const starts = c.starts.slice().sort((a, b) => a - b), last = starts[starts.length - 1];
+    const gaps = []; for (let i = Math.max(1, starts.length - 3); i < starts.length; i++) gaps.push(Math.round((starts[i] - starts[i - 1]) / DAYMS));
+    const ok = gaps.filter(g => g >= 21 && g <= 45), len = ok.length ? Math.round(ok.reduce((a, b) => a + b, 0) / ok.length) : (c.len || 28);
+    const since = Math.round((startOfDay(Date.now()) - startOfDay(last)) / DAYMS);
+    const late = since >= len, day = (since % len) + 1;
+    const ph = day <= 5 ? PHASES[0] : day <= 13 ? PHASES[1] : day <= 16 ? PHASES[2] : PHASES[3];
+    const next = startOfDay(last) + (late ? (Math.floor(since / len) + 1) : 1) * len * DAYMS;
+    return { day, len, phase: ph, next, late: late && since >= len + 7, last };
+  }
+  function renderHealth() {
+    if (!$("slHours")) return;
+    const h = HL(), sl = h.sleep, key = dateInputVal(Date.now());
+    if (!$("slDate").value) { $("slDate").value = key; }
+    $("slDate").max = key;
+    const pickT = parseDateInput($("slDate").value), cur = sl[dayKey(pickT)];
+    if (document.activeElement !== $("slHours")) $("slHours").value = cur ? cur.h : ($("slHours").value || 7.5);
+    const pickQ = +($("slQ").dataset.pick || (cur && cur.q) || 0);
+    document.querySelectorAll("#slQ [data-q]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.q === pickQ)));
+    // last 7 nights
+    let sum = 0, n = 0, out = "";
+    for (let i = 6; i >= 0; i--) {
+      const t = Date.now() - i * DAYMS, e = sl[dayKey(t)], v = e ? +e.h : 0;
+      if (v) { sum += v; n++; }
+      out += '<div class="bar-col' + (i === 0 ? " today" : "") + '"><div class="bar' + (v >= 7 ? " hit" : "") + '" style="height:' + Math.max(4, Math.min(1, v / 10) * 80) + 'px">' + (v ? '<span class="val">' + nf.format(v) + '</span>' : "") + '</div><span class="day">' + new Date(t).toLocaleDateString(undefined, { weekday: "narrow" }) + '</span></div>';
+    }
+    $("slChart").innerHTML = out;
+    const f = sleepFactor();
+    $("slSummary").textContent = n ? "Average " + nf.format(sum / n) + "h over " + n + " night" + (n === 1 ? "" : "s") + ". " +
+      (f.n ? (f.mult > 1.001 ? "Short sleep adds some recovery time to your muscles." : f.mult < 0.999 ? "Good sleep is helping your muscles recover." : "Your sleep isn't changing your recovery estimate.") : "Log last night to update your recovery estimate.") : "Log last night's sleep and it will nudge your muscle recovery estimate.";
+    // cycle
+    const c = h.cycle, info = cycleInfo();
+    $("cyToggle").setAttribute("aria-pressed", String(c.on));
+    $("cyToggle").textContent = c.on ? "Tracking on" : "Turn on";
+    $("cyBody").hidden = !c.on;
+    $("cyDate").max = key;
+    if (c.on) {
+      if (!$("cyDate").value && c.starts.length) $("cyDate").value = dateInputVal(Math.max(...c.starts));
+      $("cyStatus").innerHTML = info
+        ? '<div class="stat"><div class="l">Today</div><div class="v">Day ' + info.day + '</div><div class="l">' + info.phase.n + '</div></div><div class="stat"><div class="l">Next period</div><div class="v sm">' + dayFmt.format(info.next) + '</div><div class="l">about ' + info.len + '-day cycle</div></div>' +
+          '<p class="sub" style="grid-column:1/-1;margin:0">' + info.phase.tip + (info.late ? " Your last log is a while ago. Log your latest period to keep this accurate." : "") + '</p>'
+        : '<p class="sub" style="grid-column:1/-1;margin:0">Log the first day of your last period to start.</p>';
+    }
+  }
+  function slSave() {
+    const t = parseDateInput($("slDate").value), hrs = parseFloat($("slHours").value), q = +($("slQ").dataset.pick || (HL().sleep[dayKey(t)] || {}).q || 0);
+    if (isNaN(t) || t > Date.now()) { toast("Pick a valid date"); return; }
+    if (!(hrs >= 0.5 && hrs <= 16)) { toast("Enter hours between 0.5 and 16"); return; }
+    HL().sleep[dayKey(t)] = { h: Math.round(hrs * 4) / 4, q: q || 3 }; $("slQ").dataset.pick = ""; save(); renderHealth(); if (!$("tab-workout").hidden) renderWkHome(); toast("Sleep saved");
+  }
+  $("slSave").onclick = slSave;
+  $("slDate").onchange = () => { $("slHours").value = ""; $("slQ").dataset.pick = ""; renderHealth(); };
+  $("slQ").addEventListener("click", e => { const b = e.target.closest("[data-q]"); if (!b) return; $("slQ").dataset.pick = b.dataset.q; document.querySelectorAll("#slQ [data-q]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); });
+  $("cyToggle").onclick = () => { const c = HL().cycle; c.on = !c.on; save(); renderHealth(); };
+  $("cyToday").onclick = () => { const c = HL().cycle, t = startOfDay(Date.now()); if (!c.starts.some(x => startOfDay(x) === t)) c.starts.push(t); $("cyDate").value = dateInputVal(t); save(); renderHealth(); toast("Period start logged"); };
+  $("cySave").onclick = () => {
+    const c = HL().cycle, t = parseDateInput($("cyDate").value);
+    if (isNaN(t) || t > Date.now()) { toast("Pick a valid date"); return; }
+    if (!c.starts.some(x => startOfDay(x) === t)) c.starts.push(t);
+    save(); renderHealth(); toast("Period start saved");
+  };
+  $("cyUndo").onclick = () => { const c = HL().cycle; if (!c.starts.length) return; c.starts.sort((a, b) => a - b); c.starts.pop(); $("cyDate").value = ""; save(); renderHealth(); toast("Removed the latest period start"); };
+
   /* ---------- Muscle map: interactive anatomy ----------
      Exercise → primary/secondary muscle groups, recovery estimate, original SVG figure (front/back/side). */
   const MM = [
-    { k: "shoulders", n: "Shoulders", sci: "Deltoids" }, { k: "chest", n: "Chest", sci: "Pectorals" },
+    { k: "shoulders", n: "Front & side delts", sci: "Anterior & lateral deltoid" }, { k: "reardelts", n: "Rear delts", sci: "Posterior deltoid" }, { k: "chest", n: "Chest", sci: "Pectorals" },
     { k: "biceps", n: "Biceps", sci: "Biceps brachii" }, { k: "triceps", n: "Triceps", sci: "Triceps brachii" },
     { k: "forearms", n: "Forearms", sci: "Wrist flexors & extensors" }, { k: "traps", n: "Upper back", sci: "Trapezius" },
     { k: "lats", n: "Lats", sci: "Latissimus dorsi" }, { k: "lowerback", n: "Lower back", sci: "Erector spinae" },
@@ -4100,11 +4236,11 @@ Stretching|Full body|Bodyweight|dur|2.3
         break;
       case "Back":
         P = ["lats"]; S = ["biceps", "traps", "forearms"];
-        if (has("row")) { P = ["lats", "traps"]; S = ["biceps", "shoulders", "forearms"]; if (has("bent over", "pendlay", "t-bar", "meadows")) S.push("lowerback"); }
+        if (has("row")) { P = ["lats", "traps"]; S = ["biceps", "reardelts", "forearms"]; if (has("bent over", "pendlay", "t-bar", "meadows")) S.push("lowerback"); }
         if (has("deadlift", "rack pull")) { P = ["lowerback", "glutes", "hamstrings"]; S = ["traps", "quads", "forearms", "lats"]; }
         if (has("back extension", "superman")) { P = ["lowerback"]; S = ["glutes", "hamstrings"]; }
         if (has("straight arm", "pullover")) { P = ["lats"]; S = ["triceps", "abs"]; }
-        if (has("inverted row")) { P = ["lats", "traps"]; S = ["biceps", "shoulders", "abs"]; }
+        if (has("inverted row")) { P = ["lats", "traps"]; S = ["biceps", "reardelts", "abs"]; }
         break;
       case "Traps":
         P = ["traps"]; S = ["forearms"];
@@ -4113,7 +4249,7 @@ Stretching|Full body|Bodyweight|dur|2.3
       case "Shoulders":
         P = ["shoulders"]; S = ["traps"];
         if (has("press", "push up", "handstand")) S = ["triceps", "traps"];
-        if (has("face pull", "rear delt", "reverse pec", "pull apart")) { P = ["shoulders", "traps"]; S = []; }
+        if (has("face pull", "rear delt", "reverse pec", "pull apart")) { P = ["reardelts", "traps"]; S = []; if (has("rear delt", "reverse pec")) { P = ["reardelts"]; S = ["traps"]; } }
         break;
       case "Biceps":
         P = ["biceps"]; S = ["forearms"];
@@ -4203,13 +4339,21 @@ Stretching|Full body|Bodyweight|dur|2.3
     if (state.wk && state.wk.active) list.unshift({ h: state.wk.active, t: Date.now(), live: true });
     return list;
   }
-  function mmHits(sess) {
+  /* How hard a set was, from its estimated 1RM against your best for that lift. Bodyweight, timed and cardio sets count as 1. */
+  function setFactor(ex, s, best) {
+    if (ex.t !== "wr" || !best || best.one <= 0) return 1;
+    const pct = e1rm(+s.w || 0, +s.r || 0) / best.one;
+    return pct >= 0.9 ? 1.3 : pct >= 0.8 ? 1.15 : pct >= 0.65 ? 1 : 0.8;
+  }
+  function mmHits(sess, bests) {
     const hits = {};
     sess.h.items.forEach(it => {
       const ex = exById(it.ex), ms = exMuscles(ex);
-      const sets = it.sets.filter(s => s.done && s.k !== "w").length;
+      const done = it.sets.filter(s => s.done && s.k !== "w"), sets = done.length;
       if (!sets) return;
-      const add = (k, type) => { const r = hits[k] = hits[k] || { direct: 0, helper: 0, ex: [] }; r[type] += sets; r.ex.push({ id: ex.id, n: ex.n, sets, type }); };
+      let best = bests && bests.get(ex.id); if (bests && best === undefined) { best = ex.t === "wr" ? bestOf(ex.id) : null; bests.set(ex.id, best); }
+      const f = done.reduce((a, s) => a + setFactor(ex, s, best), 0) / sets;
+      const add = (k, type) => { const r = hits[k] = hits[k] || { direct: 0, helper: 0, dl: 0, hl: 0, ex: [] }; r[type] += sets; r[type === "direct" ? "dl" : "hl"] += sets * f; r.ex.push({ id: ex.id, n: ex.n, sets, type, f }); };
       ms.p.forEach(k => add(k, "direct")); ms.s.forEach(k => add(k, "helper"));
     });
     return hits;
@@ -4218,8 +4362,9 @@ Stretching|Full body|Bodyweight|dur|2.3
   function muscleData() {
     const now = Date.now(), ws = weekStart(), out = {};
     MM.forEach(m => out[m.k] = { week: { direct: 0, helper: 0 }, last: null, lastHit: null, sessions: [] });
+    const bests = new Map(), sl = sleepFactor();
     mmSessions().forEach(s => {
-      const hits = mmHits(s);
+      const hits = mmHits(s, bests);
       Object.entries(hits).forEach(([k, r]) => {
         const d = out[k]; if (!d) return;
         if (s.t >= ws) { d.week.direct += r.direct; d.week.helper += r.helper; }
@@ -4231,8 +4376,9 @@ Stretching|Full body|Bodyweight|dur|2.3
       const d = out[m.k], sore = AN().sore[m.k];
       d.sessions.sort((a, b) => b.t - a.t);
       const hrs = d.last ? (now - d.last) / H : Infinity;
-      const win = d.lastHit ? (d.lastHit.direct ? Math.min(96, Math.max(48, 30 + 6 * d.lastHit.direct)) : 24) : 0;
-      d.hrs = hrs; d.window = win;
+      const lh = d.lastHit, base = lh ? (lh.direct ? Math.min(96, Math.max(48, 30 + 6 * lh.dl)) : Math.max(18, 24 * (lh.hl / lh.helper))) : 0;
+      const win = base * sl.mult;
+      d.hrs = hrs; d.window = win; d.sleep = sl; d.hard = lh && lh.direct ? lh.dl / lh.direct : lh && lh.helper ? lh.hl / lh.helper : 1;
       const soreValid = sore && now - sore.t < 72 * H && (!d.last || sore.t >= d.last - 60000);
       d.sore = soreValid ? sore.lvl : null;
       if (soreValid) d.status = sore.lvl >= 3 ? "red" : sore.lvl >= 1 ? "yellow" : "green";
@@ -4282,7 +4428,7 @@ Stretching|Full body|Bodyweight|dur|2.3
       hands: [[48, 252]], head: { cx: 100, cy: 36 }, face: false,
       muscles: {
         traps: [["center", [[100, 62], [93, 72], [80, 80], [67, 88], [80, 92], [90, 104], [96, 120], [100, 132]]]],
-        shoulders: [["pair", [[67, 88], [60, 91], [56, 100], [56, 114], [60, 121], [64, 114], [68, 100]]]],
+        reardelts: [["pair", [[67, 88], [60, 91], [56, 100], [56, 114], [60, 121], [64, 114], [68, 100]]]],
         triceps: [["pair", [[63, 120], [57, 125], [53, 142], [54, 160], [58, 168], [64, 160], [66, 140], [66, 125]]]],
         forearms: [["pair", FOREARM_L]],
         lats: [["pair", [[70, 110], [68, 128], [71, 148], [78, 164], [86, 170], [90, 152], [91, 134], [87, 116], [78, 106]]]],
@@ -4387,7 +4533,11 @@ Stretching|Full body|Bodyweight|dur|2.3
     let why;
     if (d.sore != null) why = "Based on the soreness you reported (" + SORE[d.sore][1].toLowerCase() + ").";
     else if (d.status === "gray") why = st.d;
-    else if (d.status === "yellow") { const left = Math.max(1, Math.round(d.window - d.hrs)); why = "Trained " + Math.round(d.hrs) + "h ago. Usually needs about " + left + "h more."; }
+    else if (d.status === "yellow") {
+      const left = Math.max(1, Math.round(d.window - d.hrs));
+      why = "Trained " + Math.round(d.hrs) + "h ago. Needs about " + left + "h more." + (d.hard >= 1.15 ? " That session was heavy, so it takes a bit longer." : d.hard <= 0.85 ? " That session was light, so it's quicker." : "") +
+        (d.sleep.mult > 1.001 ? " Short sleep (" + nf.format(d.sleep.avg) + "h) adds some time." : d.sleep.mult < 0.999 ? " Good sleep (" + nf.format(d.sleep.avg) + "h) helps." : "");
+    }
     else why = "Last trained " + (d.hrs < 48 ? Math.round(d.hrs) + "h" : Math.round(d.hrs / 24) + " days") + " ago.";
     const lastTxt = d.last ? (d.sessions[0].live ? "Now (in progress)" : relDay(d.last)) : "Never";
     const lastSub = d.last && !d.sessions[0].live ? timeFmt.format(d.last) + " · " + esc(d.sessions[0].h.name) : d.last ? esc(d.sessions[0].h.name) : "No workouts logged yet";
@@ -4401,9 +4551,10 @@ Stretching|Full body|Bodyweight|dur|2.3
       const exTxt = s.r.ex.map(x => esc(x.n) + " ×" + x.sets + (x.type === "helper" ? " (helper)" : "")).join(", ");
       return '<li><div style="min-width:0"><div style="font-weight:700">' + (s.live ? "Today (in progress)" : dayFmt.format(s.t)) + ' · ' + esc(s.h.name) + '</div><div class="when">' + exTxt + '</div></div><div class="dur">' + (s.r.direct || s.r.helper) + '<small style="font-size:11px;color:var(--muted)"> ' + (s.r.direct ? "direct" : "helper") + '</small></div></li>';
     }).join("");
+    const cyc = cycleInfo(), cyNote = cyc ? '<p class="sub" style="margin:8px 0 0">Cycle day ' + cyc.day + ' · ' + cyc.phase.n + '. ' + cyc.phase.tip + '</p>' : "";
     box.innerHTML =
       '<div class="mm-d-head"><div><div class="eyebrow">' + esc(m.sci) + '</div><h3>' + esc(m.n) + '</h3></div><button type="button" class="icon-btn" id="mmClose" aria-label="Close muscle details">✕</button></div>' +
-      '<div class="mm-status st-' + d.status + '"><i class="dot st-' + d.status + '"></i><div><b>' + st.n + '</b><span>' + why + '</span></div></div>' +
+      '<div class="mm-status st-' + d.status + '"><i class="dot st-' + d.status + '"></i><div><b>' + st.n + '</b><span>' + why + '</span></div></div>' + cyNote +
       '<div class="mm-grid">' +
         '<div class="stat"><div class="l">Last trained</div><div class="v sm">' + lastTxt + '</div><div class="l">' + lastSub + '</div></div>' +
         '<div class="stat"><div class="l">Sets this week</div><div class="v">' + d.week.direct + '</div><div class="l">' + (d.week.helper ? "+" + d.week.helper + " as a helper muscle" : "direct sets") + '</div></div>' +
@@ -4415,10 +4566,13 @@ Stretching|Full body|Bodyweight|dur|2.3
       (exList ? '<ul class="mm-exlist">' + exList + '</ul>' + (prim.length > 8 ? '<p class="sub" style="margin:4px 0 0">+' + (prim.length - 8) + ' more in the exercise library' + (helps ? ", and " + helps + " where it helps" : "") + '.</p>' : "") : '<p class="sub">No exercises found.</p>') +
       '<div class="eyebrow" style="margin-top:14px">Recent workouts</div>' +
       '<ul class="history">' + (hist || '<li class="empty">No workouts have trained this muscle yet.</li>') + '</ul>' +
-      '<p class="sub mm-disclaimer">Recovery is a rough estimate from your logged sets, time since training and the soreness you report. It isn\'t a medical assessment. If something hurts, rest it, and talk to a professional if pain lasts.</p>';
+      '<p class="sub mm-disclaimer">Recovery is a rough estimate from your logged sets, how hard they were, your sleep, time since training and the soreness you report. It isn\'t a medical assessment. If something hurts, rest it, and talk to a professional if pain lasts.</p>';
   }
   function selectMuscle(k) {
-    const an = AN(); an.sel = an.sel === k ? null : k; save(); renderMuscleMap();
+    const an = AN(); an.sel = an.sel === k ? null : k;
+    const inView = v => ANAT[v].muscles[k] || (ANAT[v].armMuscles || {})[k];
+    if (an.sel && !inView(an.view)) an.view = inView("front") ? "front" : "back"; /* jump to a view that shows it */
+    save(); renderMuscleMap();
     if (an.sel && window.innerWidth < 760) setTimeout(() => { const el = $("mmDetail"); if (el) el.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, 60);
   }
   $("mmCard").addEventListener("click", e => {
@@ -4449,7 +4603,7 @@ Stretching|Full body|Bodyweight|dur|2.3
     TABS.forEach(t => { $("tab-" + t).hidden = t !== tab; $("nav-" + t).setAttribute("aria-current", t === tab ? "page" : "false"); });
     if (tab === "water") { renderWater(); renderCreatine(); }
     if (tab === "meals") { if (typeof mealsView !== "undefined" && mealsView === "grocery") renderGrocery(); else renderMeals(); }
-    if (tab === "progress") { renderBody(); renderStats(); }
+    if (tab === "progress") { renderBody(); renderStats(); renderHealth(); }
     if (tab === "zoe") { renderMe(); renderPet(); renderBadges(); }
     if (tab === "workout") renderWorkout();
     if (state.wk) renderResumePill();
@@ -4501,14 +4655,18 @@ Stretching|Full body|Bodyweight|dur|2.3
 
   $("editStartBtn").onclick = () => {
     const row = $("editRow"); row.hidden = !row.hidden;
-    if (!row.hidden && state.active) { $("startInput").value = toLocalInput(state.active.start); $("startInput").max = toLocalInput(Date.now()); }
+    if (!row.hidden && state.active) { $("startInput").value = toLocalInput(state.active.start); $("startInput").max = toLocalInput(Date.now()); $("endInput").value = toLocalInput(state.active.start + state.active.goal * H); }
   };
   $("saveStart").onclick = () => {
     const v = new Date($("startInput").value).getTime();
     if (!v || isNaN(v)) { toast("Pick a valid date and time"); return; }
     if (v > Date.now()) { toast("Start time can't be in the future"); return; }
-    state.active.start = v; lastStageIdx = null; save();
-    $("editRow").hidden = true; tick(); renderStats(); toast("Start time updated");
+    const e = new Date($("endInput").value).getTime();
+    if (!e || isNaN(e)) { toast("Pick a valid end time"); return; }
+    if (e - v < 0.5 * H) { toast("End must be at least 30 minutes after the start"); return; }
+    if (e - v > 96 * H) { toast("That's longer than 96 hours. Please check the dates"); return; }
+    state.active.start = v; state.active.goal = Math.round((e - v) / H * 4) / 4; lastStageIdx = null; save();
+    $("editRow").hidden = true; tick(); renderStats(); toast("Fast times updated");
   };
 
   $("clearDemo").onclick = () => {
