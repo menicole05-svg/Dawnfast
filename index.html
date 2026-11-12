@@ -159,6 +159,29 @@ section h2 { font-family: var(--font-display); font-size: 17px; font-weight: 700
 .history li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .history li:last-child { border-bottom: none; }
 .history li.fast-edit { display: block; }
+.ex-photo { position: relative; margin: 12px auto 0; width: min(100%, 300px); aspect-ratio: 1; border-radius: 16px; overflow: hidden; background: #fff; border: 1px solid var(--line); }
+.ex-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.ex-photo img.b { animation: exflip 1.8s ease-in-out infinite; }
+@keyframes exflip { 0%, 40% { opacity: 0; } 55%, 90% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ex-photo img.b { animation: none; opacity: 0; } }
+.ph-btn { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); font-size: 13px; font-weight: 700; color: var(--fg); }
+.ph-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ph-th { position: relative; aspect-ratio: 3/4; border-radius: 12px; overflow: hidden; background: var(--surface-2); border: 2px solid transparent; padding: 0; cursor: pointer; }
+.ph-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ph-th small { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 6px 4px; font-size: 10px; font-weight: 700; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.65)); text-align: left; }
+.ph-th.pick { border-color: var(--dusk); }
+.ph-th .del { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; padding: 0; border-radius: 50%; line-height: 1; background: rgba(0,0,0,.55); color: #fff; font-size: 14px; display: grid; place-items: center; border: none; cursor: pointer; }
+.ph-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.ph-cmp figure { margin: 0; } .ph-cmp img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 12px; display: block; }
+.ph-cmp figcaption { font-size: 12px; font-weight: 700; margin-top: 4px; }
+.suggest { background: color-mix(in srgb, var(--dusk) 12%, transparent); border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; font-size: 13px; }
+.suggest b { display: block; margin-bottom: 2px; }
+.suggest button { margin-top: 8px; }
+.rc-row { display: grid; grid-template-columns: 1fr 84px 32px; gap: 6px; margin-bottom: 6px; }
+.rc-row input { font: inherit; font-size: 14px; background: var(--surface-2); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.rc-row button { border: none; background: none; color: var(--muted); font-size: 18px; cursor: pointer; }
+.ex-steps { margin: 6px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.45; }
+.ex-steps li { margin: 4px 0; }
 .edit-row label { display: flex; align-items: center; gap: 6px; }
 .history .when { font-size: 13px; color: var(--muted); }
 .history .dur { font-family: var(--font-mono); font-size: 15px; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 8px; }
@@ -900,6 +923,25 @@ body.sheet-open { overflow: hidden; }
     </form>
   </section>
 
+  <section class="card" id="recipeCard">
+    <h2>My recipes<span class="badge-count" id="rcCount"></span></h2>
+    <p class="sub" style="margin:0 0 8px">Build a dish from ingredients once, then log it with one tap. Saved recipes show up when you search food.</p>
+    <ul class="history" id="rcList"></ul>
+    <div id="rcBuilder" class="meal-form" hidden>
+      <label class="field wide"><span>Recipe name</span><input id="rcName" maxlength="50" placeholder="e.g. Chicken adobo (my version)"></label>
+      <div class="form-grid">
+        <label class="field"><span>Makes (servings)</span><input type="number" id="rcServ" min="1" max="50" step="0.5" inputmode="decimal" value="4"></label>
+        <label class="field"><span>Cooked weight (g), optional</span><input type="number" id="rcCooked" min="1" max="20000" step="1" inputmode="numeric" placeholder="optional"></label>
+      </div>
+      <div class="field"><span>Ingredients · pick from the list</span></div>
+      <div id="rcRows"></div>
+      <button type="button" class="chip-btn" id="rcAddRow">＋ Add ingredient</button>
+      <div class="sub" id="rcTotals" style="margin-top:6px"></div>
+      <div class="set-actions"><button type="button" class="save-pill" id="rcSave">Save recipe</button><button type="button" class="link" id="rcCancel">Cancel</button></div>
+    </div>
+    <button type="button" class="chip-btn" id="rcNew" style="margin-top:10px">＋ New recipe</button>
+  </section>
+
   <section class="card">
     <h2>Nutrition goals</h2>
     <div class="meal-form">
@@ -1035,6 +1077,19 @@ body.sheet-open { overflow: hidden; }
     <div class="line-chart" id="bodyChart"></div>
   </section>
 
+  <section class="card" id="photoCard">
+    <h2>Progress photos<span class="badge-count" id="phCount"></span></h2>
+    <p class="sub" style="margin:0 0 10px">Saved only on this phone, never uploaded. Clearing your browser data deletes them, so keep your own copies of the ones you love.</p>
+    <div class="set-actions" style="margin:0 0 10px">
+      <label class="chip-btn ph-btn">📷 Take photo<input type="file" id="phCam" accept="image/*" capture="environment" hidden></label>
+      <label class="chip-btn ph-btn">🖼️ Choose photo<input type="file" id="phPick" accept="image/*" hidden></label>
+      <button type="button" class="chip-btn" id="phCompare" aria-pressed="false">Compare</button>
+    </div>
+    <div class="sub" id="phMsg" style="margin:0 0 8px"></div>
+    <div id="phCmp" hidden></div>
+    <div class="ph-grid" id="phGrid"></div>
+  </section>
+
   <section class="card" id="healthCard">
     <h2>Sleep</h2>
     <div class="line-chart" id="slChart" style="display:flex;gap:6px;align-items:flex-end;min-height:110px"></div>
@@ -1121,7 +1176,8 @@ body.sheet-open { overflow: hidden; }
     <div class="plan-row" id="planRow">
       <label class="field" style="flex:1"><span>Today's plan</span><select id="planSel" aria-label="Today's workout plan"></select></label>
     </div>
-    <p class="sub" id="planNote" style="margin:6px 0 12px"></p>
+    <p class="sub" id="planNote" style="margin:6px 0 8px"></p>
+    <div class="suggest" id="planSuggest" hidden></div>
     <ul class="quests" id="questList"></ul>
   </section>
 
@@ -2709,6 +2765,82 @@ Stretching|Full body|Bodyweight|dur|2.3
     const dl = $("foods");
     FOODS.forEach(([n, kc, g, p, c, f, src, cat]) => { const o = document.createElement("option"); o.value = n; o.label = (cat === "ing" ? "🥕 Ingredient · " : "") + (src ? "✓ USDA · " : "Estimate · ") + Math.round(kc / g * 100) + " kcal per 100 g · " + p + " g protein per serving"; dl.appendChild(o); });
   })();
+  /* ---------- My recipes: saved dishes become foods you can search and log ---------- */
+  const RC = () => state.recipes || (state.recipes = []);
+  function recipeTotals(r) {
+    let kcal = 0, p = 0, c = 0, f = 0, g = 0, bad = false;
+    r.rows.forEach(x => {
+      const nm = String(x.n || "").trim(), fi = FOOD_MAP.get(nm.toLowerCase()), q = +x.g || 0;
+      if (!nm) return; if (!fi || fi.mine && fi.name.toLowerCase() === String(r.name || "").toLowerCase()) { bad = true; return; }
+      const k = q / fi.g; kcal += fi.kcal * k; p += fi.p * k; c += fi.c * k; f += fi.f * k; g += q;
+    });
+    return { kcal, p, c, f, g, bad };
+  }
+  function recipeFood(r) {
+    const t = recipeTotals(r), n = Math.max(0.5, +r.servings || 1), gram = +r.cooked > 0 ? +r.cooked : t.g;
+    return { name: r.name, kcal: Math.round(t.kcal / n), g: Math.max(1, Math.round(gram / n)), p: round1(t.p / n), c: round1(t.c / n), f: round1(t.f / n), src: "", ing: false, mine: true };
+  }
+  function syncRecipes() {
+    [...FOOD_MAP.entries()].forEach(([k, v]) => { if (v.mine) FOOD_MAP.delete(k); });
+    const dl = $("foods"); dl.querySelectorAll("option[data-r]").forEach(o => o.remove());
+    RC().forEach(r => {
+      const f = recipeFood(r); FOOD_MAP.set(r.name.toLowerCase(), f);
+      const o = document.createElement("option"); o.value = r.name; o.label = "🍳 My recipe · " + f.kcal + " kcal per serving"; o.dataset.r = "1"; dl.appendChild(o);
+    });
+  }
+  let rcDraft = null;
+  const rcBlank = () => ({ id: null, name: "", servings: 4, cooked: "", rows: [{ n: "", g: "" }, { n: "", g: "" }] });
+  function renderRecipes() {
+    if (!$("rcList")) return;
+    $("rcCount").textContent = RC().length ? RC().length + " saved" : "";
+    $("rcList").innerHTML = RC().length ? RC().map((r, i) => {
+      const f = recipeFood(r);
+      return '<li><div style="min-width:0"><div style="font-weight:700;overflow-wrap:anywhere">' + esc(r.name) + '</div><div class="when">' + f.kcal + ' kcal · P ' + f.p + ' · C ' + f.c + ' · F ' + f.f + ' per serving (' + f.g + ' g)</div></div>' +
+        '<div class="dur"><button type="button" class="chip-btn" data-rc="use" data-i="' + i + '">Log</button><button class="del edit" type="button" aria-label="Edit recipe" data-rc="edit" data-i="' + i + '">✎</button><button class="del" type="button" aria-label="Delete recipe" data-rc="del" data-i="' + i + '">×</button></div></li>';
+    }).join("") : '<li class="empty">No recipes yet. Tap “New recipe” to make your first.</li>';
+    $("rcBuilder").hidden = !rcDraft; $("rcNew").hidden = !!rcDraft;
+    if (rcDraft) {
+      $("rcName").value = rcDraft.name; $("rcServ").value = rcDraft.servings; $("rcCooked").value = rcDraft.cooked;
+      $("rcRows").innerHTML = rcDraft.rows.map((x, i) => '<div class="rc-row"><input class="rc-n" list="foods" placeholder="Ingredient" value="' + esc(x.n) + '" data-i="' + i + '" aria-label="Ingredient ' + (i + 1) + '"><input class="rc-g" type="number" min="1" max="5000" inputmode="decimal" placeholder="grams" value="' + esc(x.g) + '" data-i="' + i + '" aria-label="Grams"><button type="button" data-rm="' + i + '" aria-label="Remove ingredient">×</button></div>').join("");
+      rcTotals();
+    }
+  }
+  function rcRead() {
+    if (!rcDraft) return;
+    rcDraft.name = $("rcName").value; rcDraft.servings = $("rcServ").value; rcDraft.cooked = $("rcCooked").value;
+    document.querySelectorAll("#rcRows .rc-row").forEach((row, i) => { rcDraft.rows[i] = { n: row.querySelector(".rc-n").value, g: row.querySelector(".rc-g").value }; });
+  }
+  function rcTotals() {
+    rcRead(); const t = recipeTotals(rcDraft), n = Math.max(0.5, +rcDraft.servings || 1);
+    $("rcTotals").textContent = t.g ? "Whole dish: " + Math.round(t.kcal) + " kcal · P " + round1(t.p) + " · C " + round1(t.c) + " · F " + round1(t.f) + ". Per serving: " + Math.round(t.kcal / n) + " kcal." + (t.bad ? " Some ingredients aren't in the list yet, so they're not counted." : "") : "Add ingredients and grams to see the total.";
+  }
+  $("rcNew").onclick = () => { rcDraft = rcBlank(); renderRecipes(); $("rcName").focus(); };
+  $("rcCancel").onclick = () => { rcDraft = null; renderRecipes(); };
+  $("rcAddRow").onclick = () => { rcRead(); rcDraft.rows.push({ n: "", g: "" }); renderRecipes(); };
+  $("rcBuilder").addEventListener("input", rcTotals);
+  $("rcBuilder").addEventListener("click", e => { const b = e.target.closest("[data-rm]"); if (!b) return; rcRead(); rcDraft.rows.splice(+b.dataset.rm, 1); if (!rcDraft.rows.length) rcDraft.rows.push({ n: "", g: "" }); renderRecipes(); });
+  $("rcSave").onclick = () => {
+    rcRead(); const name = rcDraft.name.trim();
+    if (!name) { toast("Give your recipe a name"); return; }
+    const clash = FOOD_MAP.get(name.toLowerCase());
+    if (clash && !clash.mine) { toast("That name is already a built-in food. Try another"); return; }
+    if (RC().some(r => r.id !== rcDraft.id && r.name.toLowerCase() === name.toLowerCase())) { toast("You already have a recipe with that name"); return; }
+    const rows = rcDraft.rows.filter(x => x.n.trim() && +x.g > 0);
+    if (!rows.length) { toast("Add at least one ingredient with grams"); return; }
+    if (rows.some(x => !FOOD_MAP.get(x.n.trim().toLowerCase()))) { toast("Pick every ingredient from the list"); return; }
+    const rec = { id: rcDraft.id || "r" + Date.now(), name, servings: Math.max(0.5, +rcDraft.servings || 1), cooked: +rcDraft.cooked > 0 ? +rcDraft.cooked : 0, rows: rows.map(x => ({ n: FOOD_MAP.get(x.n.trim().toLowerCase()).name, g: +x.g })) };
+    const i = RC().findIndex(r => r.id === rec.id); if (i >= 0) RC()[i] = rec; else RC().push(rec);
+    rcDraft = null; syncRecipes(); save(); renderRecipes(); toast("Recipe saved");
+  };
+  $("rcList").addEventListener("click", e => {
+    const b = e.target.closest("[data-rc]"); if (!b) return; const i = +b.dataset.i, r = RC()[i]; if (!r) return;
+    if (b.dataset.rc === "del") { RC().splice(i, 1); syncRecipes(); save(); renderRecipes(); toast("Recipe deleted"); return; }
+    if (b.dataset.rc === "edit") { rcDraft = { id: r.id, name: r.name, servings: r.servings, cooked: r.cooked || "", rows: r.rows.map(x => ({ n: x.n, g: x.g })) }; renderRecipes(); $("recipeCard").scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    $("mealName").value = r.name; setUnit("s", true); $("mealQty").value = 1; lastFood = null; autoKcal();
+    $("addFoodCard").scrollIntoView({ behavior: "smooth", block: "start" }); toast("Filled in. Choose the meal and tap Add");
+  });
+  syncRecipes();
+
   let mealUnit = "g", lastFood = null;
   const HINT0 = "Pick a food from the list to fill in calories and macros, or type your own.";
   const foodInfo = () => FOOD_MAP.get($("mealName").value.trim().toLowerCase()) || null;
@@ -2746,8 +2878,8 @@ Stretching|Full body|Bodyweight|dur|2.3
       const line1 = document.createElement("div");
       line1.textContent = "Per 100 g: " + Math.round(f.kcal / f.g * 100) + " kcal · P " + per(f.p) + " g · C " + per(f.c) + " g · F " + per(f.f) + " g. A typical serving is " + f.g + " g. You can edit any number.";
       const line2 = document.createElement("div");
-      line2.className = f.src ? "src-tag usda" : "src-tag est";
-      line2.textContent = f.src ? "✓ Source: " + f.src : "≈ Estimate for a typical home-cooked serving. Recipes vary, so adjust if you know better.";
+      line2.className = f.src && !f.mine ? "src-tag usda" : "src-tag est";
+      line2.textContent = f.mine ? "🍳 Your recipe. Per-serving values come from the ingredients you listed." : f.src ? "✓ Source: " + f.src : "≈ Estimate for a typical home-cooked serving. Recipes vary, so adjust if you know better.";
       $("foodHint").append(line1, line2);
     } else $("foodHint").textContent = $("mealName").value.trim() ? "Not in the list? Type the calories and macros for this amount yourself." : HINT0;
   }
@@ -3372,6 +3504,18 @@ Stretching|Full body|Bodyweight|dur|2.3
   });
 
   /* Exercise info */
+  /* Exercise photos and steps: public-domain data from the free-exercise-db project, saved in /ex (loaded only when you open an exercise). */
+  let exInfoP = null;
+  const exInfo = () => exInfoP || (exInfoP = fetch("ex/info.json").then(r => r.ok ? r.json() : {}).catch(() => { exInfoP = null; return {}; }));
+  async function loadExMedia(id) {
+    const info = await exInfo(), box = $("exMedia");
+    if (!box || box.dataset.ex !== id) return;
+    const d = info[id];
+    if (!d) { box.innerHTML = '<p class="sub" style="margin:10px 0 0">No photo for this one yet.</p>'; return; }
+    box.innerHTML = '<div class="ex-photo" role="img" aria-label="' + esc(d.n) + ' start and end position"><img src="ex/' + id + '-0.jpg" alt="" loading="lazy"><img class="b" src="ex/' + id + '-1.jpg" alt="" loading="lazy"></div>' +
+      '<div class="eyebrow" style="margin-top:12px">How to do it</div><ol class="ex-steps">' + d.s.map(t => '<li>' + esc(t) + '</li>').join("") + '</ol>' +
+      '<p class="sub" style="font-size:11px;margin:6px 0 0">Photos and steps: free-exercise-db (public domain).</p>';
+  }
   function openInfo(id) {
     const ex = exById(id);
     const sessions = state.wk.history.filter(h => h.items.some(i => i.ex === id));
@@ -3393,6 +3537,8 @@ Stretching|Full body|Bodyweight|dur|2.3
       const pts = sessions.slice().reverse().map(h => ({ t: h.start, v: Math.max(0, ...h.items.filter(i => i.ex === id).flatMap(i => i.sets.filter(s => s.done).map(s => e1rm(+s.w, +s.r)))) })).filter(p => p.v > 0).map(p => ({ t: p.t, v: Math.round(p.v * 10) / 10 }));
       drawLine($("infoChart"), pts, "kg");
     }
+    const head = $("infoBody").querySelector(".ex-head");
+    if (head) { head.insertAdjacentHTML("afterend", '<div id="exMedia" data-ex="' + esc(id) + '"></div>'); loadExMedia(id); }
     const dc = $("delCustom");
     if (dc) dc.onclick = () => { state.wk.custom = state.wk.custom.filter(x => x.id !== id); save(); $("infoSheet").hidden = true; renderPicker(); toast("Custom exercise deleted"); };
     $("infoSheet").hidden = false;
@@ -3617,6 +3763,7 @@ Stretching|Full body|Bodyweight|dur|2.3
     { id: "fast", ic: "🌅", t: "Reach your fasting goal", exp: 45, p: () => [hitDaySet().has(todayKey()) ? 1 : 0, 1] },
     { id: "meals3", ic: "🍽️", t: "Log 3 meals or snacks", exp: 25, p: () => [state.meals.filter(m => dayKey(m.t) === todayKey()).length, 3] },
     { id: "creatine", ic: "⚡", t: "Take your creatine", exp: 15, p: () => [state.creatine && state.creatine.log[todayKey()] ? 1 : 0, 1] },
+    { id: "sleeplog", ic: "😴", t: "Log last night's sleep", exp: 20, p: () => [HL().sleep[todayKey()] ? 1 : 0, 1] },
     { id: "protein", ic: "🍗", t: "Hit your protein goal", exp: 35, p: () => { const g = macroGoals(); return [Math.round(dayTotals(todayKey()).p), g ? Math.round(g.p) : 80]; } }
   ];
   function todaySessions() {
@@ -3768,6 +3915,7 @@ Stretching|Full body|Bodyweight|dur|2.3
     $("planNote").textContent = plan.fromWorkout ? "Quests follow today's workout: " + plan.name + "." :
       plan.kind === "workout" ? "Workout quests are based on " + plan.name + ". Starting a different workout updates them." :
       plan.kind === "rest" ? "Rest day: no workout quests, just recovery. Enjoy it!" : "Pick a routine or a rest day to get quests that match what you're training today.";
+    suggestPlan();
     const qs = todaysQuests();
     if (!qs.length) { $("questList").innerHTML = ""; }
     $("questList").innerHTML = qs.map(q => {
@@ -4199,6 +4347,81 @@ Stretching|Full body|Bodyweight|dur|2.3
   };
   $("cyUndo").onclick = () => { const c = HL().cycle; if (!c.starts.length) return; c.starts.sort((a, b) => a - b); c.starts.pop(); $("cyDate").value = ""; save(); renderHealth(); toast("Removed the latest period start"); };
 
+  /* ---------- Progress photos: kept in this browser's IndexedDB (not in the main data, so they don't bloat it) ---------- */
+  const PH = { db: null, list: [], ok: true, cmp: false, pick: [], urls: new Map() };
+  function phOpen() {
+    return PH.db ? Promise.resolve(PH.db) : new Promise((res, rej) => {
+      try { const r = indexedDB.open("dawnfast-photos", 1); r.onupgradeneeded = () => r.result.createObjectStore("p", { keyPath: "id" }); r.onsuccess = () => { PH.db = r.result; res(PH.db); }; r.onerror = () => rej(r.error); } catch (e) { rej(e); }
+    });
+  }
+  const phTx = (mode, fn) => phOpen().then(db => new Promise((res, rej) => { const tx = db.transaction("p", mode), req = fn(tx.objectStore("p")); tx.oncomplete = () => res(req && req.result); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); }));
+  async function phLoad() { try { PH.list = ((await phTx("readonly", st => st.getAll())) || []).sort((a, b) => b.t - a.t); PH.ok = true; } catch (e) { PH.list = []; PH.ok = false; } }
+  function phShrink(file) {
+    return new Promise((res, rej) => {
+      const img = new Image(), u = URL.createObjectURL(file);
+      img.onload = () => { const k = Math.min(1, 900 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(b => b ? res(b) : rej(new Error("blob")), "image/jpeg", 0.8); };
+      img.onerror = () => { URL.revokeObjectURL(u); rej(new Error("img")); };
+      img.src = u;
+    });
+  }
+  function weightAt(t) { const l = state.body.filter(x => x.kg && x.t <= t + DAYMS).sort((a, b) => b.t - a.t); return l.length ? l[0].kg : null; }
+  async function phAdd(file) {
+    if (!file) return;
+    try { const blob = await phShrink(file), now = Date.now(); await phTx("readwrite", st => st.put({ id: "p" + now, t: now, kg: weightAt(now), blob })); await phLoad(); renderPhotos(); toast("Photo saved"); }
+    catch (e) { toast("Couldn't save that photo"); }
+  }
+  const phUrl = p => { if (!PH.urls.has(p.id)) PH.urls.set(p.id, URL.createObjectURL(p.blob)); return PH.urls.get(p.id); };
+  async function renderPhotos() {
+    if (!$("phGrid")) return;
+    await phLoad();
+    $("phCount").textContent = PH.list.length ? PH.list.length + " saved" : "";
+    $("phMsg").textContent = !PH.ok ? "Photos can't be saved in this browser mode (private browsing blocks it)." : PH.cmp ? "Tap two photos to compare them." : PH.list.length ? "" : "Take your first photo. Same spot and lighting each time works best.";
+    $("phCompare").setAttribute("aria-pressed", String(PH.cmp)); $("phCompare").hidden = PH.list.length < 2;
+    $("phGrid").innerHTML = PH.list.map(p => '<div class="ph-th' + (PH.pick.includes(p.id) ? " pick" : "") + '" data-p="' + p.id + '" role="button" tabindex="0" aria-label="Photo from ' + dateOnly.format(p.t) + '"><img src="' + phUrl(p) + '" alt=""><small>' + dateOnly.format(p.t) + (p.kg ? " · " + p.kg.toFixed(1) + " kg" : "") + '</small><button class="del" type="button" data-pd="' + p.id + '" aria-label="Delete photo">×</button></div>').join("");
+    const sel = PH.pick.map(id => PH.list.find(p => p.id === id)).filter(Boolean).sort((a, b) => a.t - b.t);
+    if (PH.cmp && sel.length === 2) {
+      const [a, b] = sel, days = Math.round((b.t - a.t) / DAYMS), dk = a.kg && b.kg ? b.kg - a.kg : null;
+      const fig = p => '<figure><img src="' + phUrl(p) + '" alt=""><figcaption>' + dateOnly.format(p.t) + (p.kg ? " · " + p.kg.toFixed(1) + " kg" : "") + '</figcaption></figure>';
+      $("phCmp").hidden = false;
+      $("phCmp").innerHTML = '<div class="ph-cmp">' + fig(a) + fig(b) + '</div><p class="sub" style="margin:0 0 10px">' + days + ' day' + (days === 1 ? "" : "s") + ' apart' + (dk != null ? " · " + (dk > 0 ? "+" : dk < 0 ? "−" : "±") + Math.abs(dk).toFixed(1) + " kg" : "") + '. Photos show only part of the story, so be kind to yourself.</p>';
+    } else { $("phCmp").hidden = true; $("phCmp").innerHTML = ""; }
+  }
+  $("phCam").onchange = e => { phAdd(e.target.files[0]); e.target.value = ""; };
+  $("phPick").onchange = e => { phAdd(e.target.files[0]); e.target.value = ""; };
+  $("phCompare").onclick = () => { PH.cmp = !PH.cmp; PH.pick = []; renderPhotos(); };
+  $("phGrid").addEventListener("click", async e => {
+    const d = e.target.closest("[data-pd]");
+    if (d) { e.stopPropagation(); if (!confirm("Delete this photo? This can't be undone.")) return; try { await phTx("readwrite", st => st.delete(d.dataset.pd)); const u = PH.urls.get(d.dataset.pd); if (u) { URL.revokeObjectURL(u); PH.urls.delete(d.dataset.pd); } PH.pick = PH.pick.filter(x => x !== d.dataset.pd); renderPhotos(); toast("Photo deleted"); } catch (er) { toast("Couldn't delete it"); } return; }
+    const t = e.target.closest("[data-p]"); if (!t) return;
+    if (PH.cmp) { const id = t.dataset.p; PH.pick = PH.pick.includes(id) ? PH.pick.filter(x => x !== id) : PH.pick.concat(id).slice(-2); renderPhotos(); }
+    else window.open(t.querySelector("img").src, "_blank");
+  });
+
+  /* ---------- Suggested plan for today, from muscle recovery and sleep ---------- */
+  function suggestPlan() {
+    const box = $("planSuggest"); if (!box) return;
+    const plan = todaysPlan();
+    if (plan.kind !== "none" || !state.wk.routines.length) { box.hidden = true; return; }
+    const data = muscleData(), sl = sleepFactor();
+    const ready = k => { const d = data[k], st = d.status; return st === "red" ? 0 : st === "yellow" ? Math.max(0, Math.min(0.6, d.hrs / (d.window || 1))) : 1; };
+    const scored = state.wk.routines.map(r => {
+      const prim = [...new Set(r.items.flatMap(i => exMuscles(exById(i.ex)).p))];
+      if (!prim.length) return null;
+      return { r, prim, score: prim.reduce((a, k) => a + ready(k), 0) / prim.length, tired: prim.filter(k => ready(k) < 0.6) };
+    }).filter(Boolean).sort((a, b) => b.score - a.score);
+    const nm = l => l.slice(0, 3).map(k => MM_BY[k].n.toLowerCase()).join(", ");
+    const best = scored[0];
+    let html;
+    if (sl.n && sl.avg < 5.5) html = '<b>💡 Go easy today</b>You logged ' + nf.format(sl.avg) + 'h of sleep. A rest day, a walk or some stretching will serve you better than a hard session.<br><button type="button" class="chip-btn" data-sg="rest">Make it a rest day</button>';
+    else if (!best || best.score < 0.55) html = '<b>💡 Rest day looks good</b>The muscles in your routines are still recovering. Rest, or do light movement.<br><button type="button" class="chip-btn" data-sg="rest">Make it a rest day</button>';
+    else html = '<b>💡 Suggested: ' + esc(best.r.name) + '</b>' + (best.tired.length ? 'Still recovering: ' + nm(best.tired) + '. ' : 'The main muscles (' + nm(best.prim) + ') are recovered. ') + (sl.n && sl.mult < 0.999 ? "Good sleep helps too. " : "") + '<br><button type="button" class="chip-btn" data-sg="' + esc(best.r.id) + '">Use this plan</button>';
+    box.innerHTML = html; box.hidden = false;
+  }
+  $("planSuggest").addEventListener("click", e => {
+    const b = e.target.closest("[data-sg]"); if (!b) return;
+    state.me.plan = state.me.plan || {}; state.me.plan[todayKey()] = b.dataset.sg; save(); renderMe();
+  });
+
   /* ---------- Muscle map: interactive anatomy ----------
      Exercise → primary/secondary muscle groups, recovery estimate, original SVG figure (front/back/side). */
   const MM = [
@@ -4603,7 +4826,8 @@ Stretching|Full body|Bodyweight|dur|2.3
     TABS.forEach(t => { $("tab-" + t).hidden = t !== tab; $("nav-" + t).setAttribute("aria-current", t === tab ? "page" : "false"); });
     if (tab === "water") { renderWater(); renderCreatine(); }
     if (tab === "meals") { if (typeof mealsView !== "undefined" && mealsView === "grocery") renderGrocery(); else renderMeals(); }
-    if (tab === "progress") { renderBody(); renderStats(); renderHealth(); }
+    if (tab === "progress") { renderBody(); renderStats(); renderHealth(); renderPhotos(); }
+    if (tab === "meals") renderRecipes();
     if (tab === "zoe") { renderMe(); renderPet(); renderBadges(); }
     if (tab === "workout") renderWorkout();
     if (state.wk) renderResumePill();
@@ -4673,6 +4897,7 @@ Stretching|Full body|Bodyweight|dur|2.3
     state = { demo: false, goal: state.goal || 16, active: null, history: [],
       pet: { name: state.pet.name, xp: 0, wearing: null }, rw: freshRewards(), sound: state.sound,
       water: { glass: state.water.glass, goal: state.water.goal, log: {} }, creatine: { dose: state.creatine.dose, log: {} }, meals: [], body: [], kcalTarget: state.kcalTarget, macroSplit: state.macroSplit,
+      recipes: state.recipes, health: state.health, anatomy: state.anatomy,
       wk: { routines: state.wk.routines, history: [], active: null, custom: state.wk.custom, addToBudget: state.wk.addToBudget, filter: state.wk.filter, kcalOn: state.wk.kcalOn },
       me: Object.assign({}, state.me, { questExp: 0, quests: {}, lastLevel: 1, createdAt: Date.now(), baseBody: {}, gearSeen: GEAR.filter(g => g[4] === "Starter").map(g => g[0]), acc: [], top: "tank", bottom: "leggings", shoes: "sneakers" }) };
     stopRest(); renderResumePill();

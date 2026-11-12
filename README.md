@@ -51,3 +51,7 @@ Your data is saved on your phone in that browser, so keep using the same browser
 It's a single file. Open `index.html` in any browser, or turn on **GitHub Pages** (Settings → Pages → Deploy from branch → `main` / root) to use it on your phone.
 
 > Stage timings are general estimates. Check with a doctor before long fasts.
+
+## Added later
+- **Exercise photos and how-to steps** for 159 exercises, from the public-domain [free-exercise-db](https://github.com/yuhonas/free-exercise-db) project (Unlicense). Files live in `ex/` and load only when you open an exercise.
+- **My recipes** (Meals tab), **Progress photos** (Progress tab, stored in the browser's IndexedDB), **Sleep & cycle** tracking, and a suggested workout plan on the Me tab based on muscle recovery and sleep.
