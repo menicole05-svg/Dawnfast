@@ -164,6 +164,10 @@ section h2 { font-family: var(--font-display); font-size: 17px; font-weight: 700
 .ex-photo img.b { animation: exflip 1.8s ease-in-out infinite; }
 @keyframes exflip { 0%, 40% { opacity: 0; } 55%, 90% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ex-photo img.b { animation: none; opacity: 0; } }
+.nudge { display: grid; grid-template-columns: auto 1fr; gap: 10px 12px; align-items: center; background: linear-gradient(135deg, color-mix(in srgb, var(--dawn-1) 22%, var(--surface)), color-mix(in srgb, var(--dawn-2) 22%, var(--surface))); border-radius: 18px; padding: 12px 14px; margin-bottom: 14px; }
+.nudge .n-ic { font-size: 28px; }
+.nudge .n-t { font-weight: 700; font-size: 14px; line-height: 1.35; }
+.nudge .n-act { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
 .ph-btn { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); font-size: 13px; font-weight: 700; color: var(--fg); }
 .ph-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .ph-th { position: relative; aspect-ratio: 3/4; border-radius: 12px; overflow: hidden; background: var(--surface-2); border: 2px solid transparent; padding: 0; cursor: pointer; }
@@ -696,6 +700,7 @@ body.sheet-open { overflow: hidden; }
   </div>
 
   <div class="panel" id="tab-fast" data-tab="fast">
+  <div class="nudge-slot" id="nudgeFast"></div>
   <section class="hero" aria-live="polite">
     <div class="ring-box">
       <svg viewBox="0 0 300 300" aria-hidden="true">
@@ -969,6 +974,7 @@ body.sheet-open { overflow: hidden; }
 
   <div class="panel" id="tab-workout" data-tab="workout" hidden>
     <div id="wkHome" class="panel-inner">
+      <div class="nudge-slot" id="nudgeWk"></div>
       <section class="card">
         <div class="kcal-head" style="margin-bottom:6px">
           <div><div class="eyebrow">This week</div><div class="big-num"><span id="wkWeekCount">0</span><small> workouts</small></div></div>
@@ -3192,7 +3198,7 @@ Stretching|Full body|Bodyweight|dur|2.3
       };
       ul.appendChild(li);
     });
-    renderMuscleMap();
+    renderMuscleMap(); renderNudge();
   }
   ["All", "Gym", "Home"].forEach(p => $("place-" + p).onclick = () => { state.wk.filter = p; save(); renderWkHome(); });
   $("newRoutine").onclick = () => { edRoutine = { id: null, name: "", place: (state.wk.filter === "Home" ? "Home" : "Gym"), items: [] }; wkView = "editor"; renderWorkout(); window.scrollTo(0, 0); setTimeout(() => { try { $("edName").focus(); } catch (e) {} }, 50); };
@@ -4422,6 +4428,43 @@ Stretching|Full body|Bodyweight|dur|2.3
     state.me.plan = state.me.plan || {}; state.me.plan[todayKey()] = b.dataset.sg; save(); renderMe();
   });
 
+  /* ---------- Workout nudge: a friendly push from the pet when nothing is logged yet today ---------- */
+  function nudgeInfo() {
+    if (!state.wk || !state.me) return null;
+    const k = todayKey(), hr = new Date().getHours();
+    if (state.me.nudgeOff === k || hr < 9) return null;
+    if (state.wk.active || state.wk.history.some(h => dayKey(h.end) === k)) return null;
+    const plan = todaysPlan();
+    if (plan.kind === "rest") return null;
+    const nm = state.pet ? state.pet.name : "Zoe", tier = hr < 15 ? 0 : hr < 20 ? 1 : 2;
+    const week = state.wk.history.filter(h => h.end >= weekStart()).length;
+    const MSG = [
+      [nm + " is stretching and waiting for you 🐣 No workout yet today. Even 10 minutes counts!", "Good morning! Walang workout pa today. Konting galaw lang, kaya mo yan 💪", "Today's the day. One set and you've already won the morning 🌅"],
+      [nm + " is wondering where you went 👀 Wala ka pang workout today. Kaya pa bago gumabi!", "Hindi pa huli. Kahit 15 minutes lang, mas okay kaysa wala 💪", "Your future self will thank you. Isang routine lang, tara na!"],
+      [nm + " says: last call! 🌙 Isang quick workout pa bago matulog?", "Gabi na, pero may time pa. Kahit stretching o 10-minute walk, laban lang!", "Hindi perfect ang kailangan, kailangan lang magsimula. Tara, " + nm + " is cheering for you 🎉"]
+    ];
+    const msgs = MSG[tier], msg = msgs[hashStr("nudge" + k + tier) % msgs.length];
+    return { msg: msg + (week ? " (" + week + " workout" + (week === 1 ? "" : "s") + " na ngayong week!)" : ""), plan, ic: ["🌅", "💪", "🌙"][tier] };
+  }
+  function renderNudge() {
+    const n = nudgeInfo();
+    ["nudgeFast", "nudgeWk"].forEach(id => {
+      const el = $(id); if (!el) return;
+      if (!n) { el.innerHTML = ""; return; }
+      const r = n.plan.kind === "workout" && n.plan.routineId ? state.wk.routines.find(x => x.id === n.plan.routineId) : null;
+      el.innerHTML = '<div class="nudge" role="status"><span class="n-ic" aria-hidden="true">' + n.ic + '</span><div class="n-t">' + esc(n.msg) + '</div><div class="n-act">' +
+        (r ? '<button type="button" class="save-pill" data-nd="start">Start ' + esc(r.name) + '</button>' : '<button type="button" class="save-pill" data-nd="go">Pick a workout</button>') +
+        '<button type="button" class="link" data-nd="off">Not today</button></div></div>';
+    });
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-nd]"); if (!b) return;
+    if (b.dataset.nd === "off") { state.me.nudgeOff = todayKey(); save(); renderNudge(); return; }
+    if (b.dataset.nd === "start") { const pl = todaysPlan(); const r = state.wk.routines.find(x => x.id === pl.routineId); if (r) { startWorkout(r); return; } }
+    go("workout");
+  });
+  setInterval(() => { if (!$("tab-fast").hidden || !$("tab-workout").hidden) renderNudge(); }, 60000);
+
   /* ---------- Muscle map: interactive anatomy ----------
      Exercise → primary/secondary muscle groups, recovery estimate, original SVG figure (front/back/side). */
   const MM = [
@@ -4830,6 +4873,7 @@ Stretching|Full body|Bodyweight|dur|2.3
     if (tab === "meals") renderRecipes();
     if (tab === "zoe") { renderMe(); renderPet(); renderBadges(); }
     if (tab === "workout") renderWorkout();
+    renderNudge();
     if (state.wk) renderResumePill();
     if (!fromHash && location.hash !== "#" + tab) { try { history.replaceState(null, "", "#" + tab); } catch (e) { try { location.hash = tab; } catch (e2) {} } }
     window.scrollTo(0, 0);
