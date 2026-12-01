@@ -108,7 +108,6 @@ button:active { transform: translateY(0); }
 button:focus-visible { outline: 2px solid var(--dusk); outline-offset: 3px; }
 .cta { width: 100%; padding: 16px; font-size: 17px; border: none; color: #2a1405; background: linear-gradient(100deg, var(--dawn-1), var(--dawn-2)); box-shadow: 0 10px 30px -10px color-mix(in srgb, var(--dawn-1) 70%, transparent); }
 .cta.end { background: var(--surface); color: var(--fg); border: 1px solid var(--line); box-shadow: none; }
-.cta.confirm { background: var(--fg); color: var(--bg); }
 
 /* Protocols */
 section h2 { font-family: var(--font-display); font-size: 17px; font-weight: 700; margin: 0 0 10px; letter-spacing: -0.01em; }
@@ -158,7 +157,6 @@ section h2 { font-family: var(--font-display); font-size: 17px; font-weight: 700
 .history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .history li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .history li:last-child { border-bottom: none; }
-.history li.fast-edit { display: block; }
 .ex-photo { position: relative; margin: 12px auto 0; width: min(100%, 300px); aspect-ratio: 1; border-radius: 16px; overflow: hidden; background: #fff; border: 1px solid var(--line); }
 .ex-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .ex-photo img.b { animation: exflip 1.8s ease-in-out infinite; }
@@ -488,6 +486,12 @@ body.resting .wrap { padding-bottom: 176px; }
 .ex-pick-t span { font-size: 12px; color: var(--muted); }
 .field select { font: inherit; font-size: 16px; background: var(--surface-2); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; width: 100%; min-width: 0; }
 body.sheet-open { overflow: hidden; }
+.last-fast { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.last-fast > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.last-fast .v { font-family: var(--font-mono); font-size: 14px; }
+.fe-warn { background: color-mix(in srgb, var(--dawn-2) 28%, transparent); padding: 10px 12px; border-radius: 12px; margin: 0; color: var(--fg); }
+.fe-error { color: #e04558; font-weight: 700; margin: 0; }
+#fastForm input[type="datetime-local"] { min-height: 46px; }
 .tabbar { grid-template-columns: repeat(6, 1fr); }
 .tab { font-size: 10px; }
 .tab .ti { font-size: 19px; }
@@ -739,17 +743,21 @@ body.sheet-open { overflow: hidden; }
         <span class="eyebrow">Started</span>
         <span class="v" id="startV">—</span>
         <button class="link" id="editStartBtn" type="button">Edit start / end time</button>
-        <div class="edit-row" id="editRow" hidden>
-          <label class="sub">Start <input type="datetime-local" id="startInput" aria-label="Fast start time"></label>
-          <label class="sub">End <input type="datetime-local" id="endInput" aria-label="Planned fast end time"></label>
-          <button type="button" id="saveStart" style="padding:6px 12px;font-size:13px">Save</button>
-        </div>
       </div>
       <div class="time-cell">
         <span class="eyebrow" id="goalLabel">Eating window until</span>
         <span class="v" id="goalV">—</span>
         <span class="sub" id="goalDay"></span>
       </div>
+    </div>
+
+    <div class="last-fast" id="lastFast" hidden>
+      <div>
+        <span class="eyebrow">Last fast</span>
+        <span class="v" id="lastFastV">—</span>
+        <span class="sub" id="lastFastLen"></span>
+      </div>
+      <button class="link" id="editLastBtn" type="button">Edit times</button>
     </div>
 
     <button class="cta" id="mainBtn" type="button">Start fasting</button>
@@ -1279,6 +1287,22 @@ body.sheet-open { overflow: hidden; }
 </div>
 
 <button type="button" class="resume-pill" id="resumePill" hidden>🏋️ Workout in progress · <b id="resumeTime">0:00</b> · Resume</button>
+
+<div class="sheet-wrap" id="fastSheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fastTitle">
+    <div class="sheet-head"><h3 id="fastTitle">Edit fast</h3><button type="button" class="icon-btn" id="fastClose" aria-label="Close">✕</button></div>
+    <form id="fastForm" class="meal-form" novalidate>
+      <p class="sub fe-warn" id="fastWarn" hidden></p>
+      <label class="field"><span>Started</span><input type="datetime-local" id="fastStart"></label>
+      <label class="field"><span id="fastEndLabel">Ended</span><input type="datetime-local" id="fastEnd"></label>
+      <div class="chips-row" id="fastQuick"><button type="button" class="chip-btn" id="fastAtGoal">Ended right at my goal</button><button type="button" class="chip-btn" id="fastStill">Still fasting</button></div>
+      <label class="field" id="fastGoalField"><span>Goal (hours)</span><input type="number" id="fastGoal" min="1" max="96" step="0.25" inputmode="decimal"></label>
+      <div class="sub" id="fastLen" aria-live="polite"></div>
+      <p class="sub fe-error" id="fastError" role="alert" hidden></p>
+      <button class="cta" type="submit" id="fastSave">Save</button>
+    </form>
+  </div>
+</div>
 
 <div class="sheet-wrap" id="exSheet" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -2010,7 +2034,6 @@ Stretching|Full body|Bodyweight|dur|2.3
     if (diff === 0) return "Today"; if (diff === 1) return "Tomorrow"; if (diff === -1) return "Yesterday";
     return dayFmt.format(d);
   }
-  let editFastIdx = -1;
   function toLocalInput(t) {
     const d = new Date(t);
     return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
@@ -2065,20 +2088,19 @@ Stretching|Full body|Bodyweight|dur|2.3
     return nowIdx;
   }
 
-  let lastStageIdx = null, confirmTimer = null;
+  let lastStageIdx = null;
 
   function tick() {
     const now = Date.now();
     const a = state.active;
     const btn = $("mainBtn");
-    if (!btn.classList.contains("confirm")) {
-      btn.textContent = a ? "End fast" : "Start fasting";
-      btn.className = "cta" + (a ? " end" : "");
-    }
+    btn.textContent = a ? "End fast" : "Start fasting";
+    btn.className = "cta" + (a ? " end" : "");
     $("times").hidden = !a;
     if (!a) {
       $("stateLabel").textContent = "Not fasting";
       const last = state.history[0];
+      renderLastFast(last);
       $("clock").textContent = last ? fmtDur(now - last.end) : "00:00:00";
       $("remain").textContent = last ? "since your last fast" : "Pick a plan and start";
       $("pct").textContent = "";
@@ -2094,6 +2116,7 @@ Stretching|Full body|Bodyweight|dur|2.3
       if (lastMood !== "idle") { lastMood = "idle"; renderPet(); }
       return;
     }
+    $("lastFast").hidden = true;
     const goalMs = a.goal * H;
     const el = now - a.start;
     const p = el / goalMs;
@@ -2197,31 +2220,15 @@ Stretching|Full body|Bodyweight|dur|2.3
     h.slice(0, 20).forEach((f, i) => {
       const len = f.end - f.start, hit = len >= f.goal * H;
       const li = document.createElement("li");
-      if (i === editFastIdx) {
-        li.className = "fast-edit";
-        li.innerHTML = '<div class="edit-row"><label class="sub">Start <input type="datetime-local" class="fe-s" value="' + toLocalInput(f.start) + '"></label>' +
-          '<label class="sub">End <input type="datetime-local" class="fe-e" value="' + toLocalInput(f.end) + '"></label>' +
-          '<button type="button" class="fe-save" style="padding:6px 12px;font-size:13px">Save</button><button type="button" class="link fe-cancel">Cancel</button></div>';
-        li.querySelector(".fe-cancel").onclick = () => { editFastIdx = -1; renderStats(); };
-        li.querySelector(".fe-save").onclick = () => {
-          const a = new Date(li.querySelector(".fe-s").value).getTime(), b = new Date(li.querySelector(".fe-e").value).getTime();
-          if (!a || !b || isNaN(a) || isNaN(b)) { toast("Pick a valid start and end"); return; }
-          if (b <= a) { toast("End has to be after the start"); return; }
-          if (b > Date.now()) { toast("End time can't be in the future"); return; }
-          if (b - a > 96 * H) { toast("That's longer than 96 hours. Please check the dates"); return; }
-          f.start = a; f.end = b; state.history.sort((x, y) => y.end - x.end); editFastIdx = -1; save(); renderStats(); toast("Fast updated");
-        };
-        ul.appendChild(li); return;
-      }
       li.innerHTML = '<div><div style="font-weight:700">' + relDay(f.end) + '</div><div class="when">' +
-        timeFmt.format(f.start) + ' → ' + timeFmt.format(f.end) + ' · ' + f.goal + 'h plan</div></div>' +
+        fastRange(f) + ' · ' + f.goal + 'h plan</div></div>' +
         '<div class="dur">' + fmtHM(len) + '<span class="chip ' + (hit ? "hit" : "miss") + '">' + (hit ? "Goal ✓" : Math.round(len / (f.goal * H) * 100) + "%") + '</span>' +
         '<button class="del edit" type="button" aria-label="Edit this fast" data-i="' + i + '">✎</button><button class="del" type="button" aria-label="Delete this fast" data-i="' + i + '">×</button></div>';
       ul.appendChild(li);
     });
-    ul.querySelectorAll(".del.edit").forEach(b => b.onclick = () => { editFastIdx = +b.dataset.i; renderStats(); });
+    ul.querySelectorAll(".del.edit").forEach(b => b.onclick = () => openFastEditor("past", state.history[+b.dataset.i]));
     ul.querySelectorAll(".del:not(.edit)").forEach(b => b.onclick = () => {
-      editFastIdx = -1; state.history.splice(+b.dataset.i, 1); save(); renderStats(); toast("Fast deleted");
+      state.history.splice(+b.dataset.i, 1); syncHourBadges(); save(); tick(); renderStats(); toast("Fast deleted");
     });
 
     $("demo").hidden = !state.demo;
@@ -4885,56 +4892,145 @@ Stretching|Full body|Bodyweight|dur|2.3
     $("navZoeName").textContent = "Me";
   }
 
-  $("mainBtn").onclick = () => {
-    const btn = $("mainBtn");
-    if (!state.active) {
-      state.active = { start: Date.now(), goal: state.goal };
-      lastStageIdx = null;
-      save(); renderMarkers(); tick(); renderStats();
-      toast("Fast started. You've got this!");
-      return;
-    }
-    if (!btn.classList.contains("confirm")) {
-      btn.classList.add("confirm"); btn.className = "cta confirm"; btn.textContent = "Tap again to end your fast";
-      clearTimeout(confirmTimer);
-      confirmTimer = setTimeout(() => { btn.classList.remove("confirm"); tick(); }, 4000);
-      return;
-    }
-    clearTimeout(confirmTimer);
-    const a = state.active, end = Date.now();
-    const len = end - a.start, goalMs = a.goal * H;
+  /* ---------- Start / end / edit fasts ---------- */
+  const MAX_FAST_H = 96;
+  const fastXP = f => isHit(f) ? GOAL_XP + Math.min(MAX_BONUS, Math.floor((f.end - f.start - f.goal * H) / H)) : 0;
+  function fastRange(f) {
+    const sameDay = dayKey(f.start) === dayKey(f.end);
+    return (sameDay ? "" : relDay(f.start) + " ") + timeFmt.format(f.start) + " → " + (sameDay ? "" : relDay(f.end) + " ") + timeFmt.format(f.end);
+  }
+  function renderLastFast(last) {
+    $("lastFast").hidden = !last;
+    if (!last) return;
+    $("lastFastV").textContent = fastRange(last);
+    $("lastFastLen").textContent = fmtHM(last.end - last.start) + " fasted";
+  }
+  /* Take back hour badges that were only unlocked by a wrong (too long) fast */
+  function syncHourBadges() {
+    const st = stats();
+    BADGES.filter(b => /^h\d+$/.test(b.id)).forEach(b => {
+      const i = state.rw.badges.indexOf(b.id);
+      if (i < 0 || b.test(st)) return;
+      state.rw.badges.splice(i, 1);
+      state.pet.xp = Math.max(0, state.pet.xp - b.xp);
+      if (b.acc) {
+        state.rw.acc = state.rw.acc.filter(x => x !== b.acc);
+        if (state.pet.wearing === b.acc) state.pet.wearing = null;
+      }
+    });
+  }
+
+  /* mode: "end" (stop the running fast), "active" (fix the running fast), "past" (fix a finished one) */
+  let fastEd = null;
+  function openFastEditor(mode, fast) {
+    if (!fast) return;
+    const now = Date.now();
+    const end = mode === "past" ? fast.end : mode === "end" ? now : null;
+    fastEd = { mode, fast, start: fast.start, end, startStr: toLocalInput(fast.start), endStr: end ? toLocalInput(end) : "" };
+    $("fastTitle").textContent = mode === "end" ? "End your fast" : mode === "active" ? "Edit current fast" : "Edit fast";
+    $("fastStart").value = fastEd.startStr;
+    $("fastEnd").value = fastEd.endStr;
+    $("fastStart").max = $("fastEnd").max = toLocalInput(now);
+    $("fastGoal").value = fast.goal;
+    $("fastGoalField").hidden = mode === "end";
+    const over = now - fast.start - fast.goal * H;
+    const forgot = mode !== "past" && over > 8 * H;
+    $("fastWarn").hidden = !forgot;
+    if (forgot) $("fastWarn").textContent = "The timer has been running for " + fmtHM(now - fast.start) + ". If you forgot to stop it, set \"Ended\" to when you actually broke your fast.";
+    $("fastError").hidden = true;
+    updateFastEditor();
+    $("fastSheet").hidden = false; document.body.classList.add("sheet-open");
+  }
+  function closeFastEditor() { fastEd = null; $("fastSheet").hidden = true; document.body.classList.remove("sheet-open"); }
+  /* Untouched fields keep their exact time (the inputs only go down to the minute) */
+  function readFastEditor() {
+    const sv = $("fastStart").value, ev = $("fastEnd").value, mode = fastEd.mode;
+    const start = sv === fastEd.startStr ? fastEd.start : new Date(sv).getTime();
+    let end = null;
+    if (ev) end = ev !== fastEd.endStr ? new Date(ev).getTime() : mode === "end" ? Date.now() : fastEd.end;
+    return { start, end, goal: mode === "end" ? fastEd.fast.goal : Number($("fastGoal").value) };
+  }
+  function updateFastEditor() {
+    const mode = fastEd.mode, v = readFastEditor();
+    const running = mode === "active" && !v.end;
+    $("fastEndLabel").textContent = mode === "active" ? "Ended (leave blank if still fasting)" : "Ended";
+    $("fastAtGoal").hidden = !(v.start && v.goal > 0 && v.start + v.goal * H <= Date.now());
+    $("fastStill").hidden = !(mode === "active" && v.end);
+    const len = v.start ? (v.end || (running ? Date.now() : NaN)) - v.start : NaN;
+    $("fastLen").textContent = len > 0 ? (running ? "Fasting so far: " : "Fast length: ") + fmtHM(len) : "";
+    $("fastSave").textContent = mode === "past" ? "Save changes" : mode === "end" ? "End fast" : v.end ? "Save and end fast" : "Save and keep fasting";
+  }
+  function fastProblem(v) {
+    const now = Date.now();
+    if (!v.start) return "Pick when you started.";
+    if (v.start > now) return "Start time can't be in the future.";
+    if (!(v.goal > 0 && v.goal <= MAX_FAST_H)) return "Goal has to be between 1 and " + MAX_FAST_H + " hours.";
+    if (fastEd.mode === "active" && !v.end) return null;
+    if (!v.end) return "Pick when you ended.";
+    if (v.end > now) return "End time can't be in the future.";
+    if (v.end <= v.start) return "End has to be after the start.";
+    if (v.end - v.start > MAX_FAST_H * H) return "That's longer than " + MAX_FAST_H + " hours. Check the start and end dates.";
+    return null;
+  }
+  function finishFast(v) {
+    const a = state.active, f = { start: v.start, end: v.end, goal: v.goal };
     const before = stageOf(state.pet.xp);
-    let bonus = 0;
-    if (len >= goalMs) {
-      if (!a.awarded) state.pet.xp += GOAL_XP;
-      bonus = Math.min(MAX_BONUS, Math.floor((len - goalMs) / H));
-      state.pet.xp += bonus;
-    }
-    state.history.unshift({ start: a.start, end, goal: a.goal });
-    state.active = null;
-    btn.className = "cta";
+    const gained = fastXP(f), bonus = Math.max(0, gained - GOAL_XP);
+    state.pet.xp = Math.max(0, state.pet.xp + gained - (a.awarded ? GOAL_XP : 0));
+    state.history.unshift(f); state.history.sort((x, y) => y.end - x.end);
+    state.active = null; lastStageIdx = null;
+    syncHourBadges();
     const items = evaluate(before);
-    save(); tick(); renderStats();
-    const nm = state.pet.name;
-    if (len >= goalMs) toast("Logged " + fmtHM(len) + (bonus ? " · +" + bonus + " bonus sunlight for " + nm + " ☀️" : " · " + nm + " is proud of you!"));
+    save(); renderProtocols(); renderMarkers(); tick(); renderStats();
+    const nm = state.pet.name, len = f.end - f.start;
+    if (isHit(f)) toast("Logged " + fmtHM(len) + (bonus ? " · +" + bonus + " bonus sunlight for " + nm + " ☀️" : " · " + nm + " is proud of you!"));
     else toast("Logged " + fmtHM(len) + ". Every hour counts. " + nm + " believes in you!");
     if (items.length) celebrate(items);
-  };
+  }
 
-  $("editStartBtn").onclick = () => {
-    const row = $("editRow"); row.hidden = !row.hidden;
-    if (!row.hidden && state.active) { $("startInput").value = toLocalInput(state.active.start); $("startInput").max = toLocalInput(Date.now()); $("endInput").value = toLocalInput(state.active.start + state.active.goal * H); }
+  $("mainBtn").onclick = () => {
+    if (state.active) { openFastEditor("end", state.active); return; }
+    state.active = { start: Date.now(), goal: state.goal };
+    lastStageIdx = null;
+    save(); renderMarkers(); tick(); renderStats();
+    toast("Fast started. You've got this!");
   };
-  $("saveStart").onclick = () => {
-    const v = new Date($("startInput").value).getTime();
-    if (!v || isNaN(v)) { toast("Pick a valid date and time"); return; }
-    if (v > Date.now()) { toast("Start time can't be in the future"); return; }
-    const e = new Date($("endInput").value).getTime();
-    if (!e || isNaN(e)) { toast("Pick a valid end time"); return; }
-    if (e - v < 0.5 * H) { toast("End must be at least 30 minutes after the start"); return; }
-    if (e - v > 96 * H) { toast("That's longer than 96 hours. Please check the dates"); return; }
-    state.active.start = v; state.active.goal = Math.round((e - v) / H * 4) / 4; lastStageIdx = null; save();
-    $("editRow").hidden = true; tick(); renderStats(); toast("Fast times updated");
+  $("editStartBtn").onclick = () => openFastEditor("active", state.active);
+  $("editLastBtn").onclick = () => openFastEditor("past", state.history[0]);
+  $("fastClose").onclick = closeFastEditor;
+  $("fastSheet").addEventListener("click", e => { if (e.target === $("fastSheet")) closeFastEditor(); });
+  $("fastForm").addEventListener("input", () => { $("fastError").hidden = true; updateFastEditor(); });
+  $("fastAtGoal").onclick = () => {
+    const v = readFastEditor();
+    $("fastEnd").value = toLocalInput(v.start + v.goal * H);
+    $("fastError").hidden = true; updateFastEditor();
+  };
+  $("fastStill").onclick = () => { $("fastEnd").value = ""; $("fastError").hidden = true; updateFastEditor(); };
+  $("fastForm").onsubmit = e => {
+    e.preventDefault();
+    const v = readFastEditor(), problem = fastProblem(v);
+    if (problem) { $("fastError").textContent = problem; $("fastError").hidden = false; return; }
+    /* "At my goal" fills whole minutes, so don't let dropped seconds turn a hit into a miss */
+    if (v.end && v.goal * H - (v.end - v.start) > 0 && v.goal * H - (v.end - v.start) < 60000) v.end = v.start + v.goal * H;
+    const mode = fastEd.mode, f = fastEd.fast;
+    if (mode === "past") {
+      if (!state.history.includes(f)) { closeFastEditor(); return; }
+      const before = stageOf(state.pet.xp), old = fastXP(f);
+      Object.assign(f, v);
+      state.pet.xp = Math.max(0, state.pet.xp + fastXP(f) - old);
+      state.history.sort((x, y) => y.end - x.end);
+      closeFastEditor(); syncHourBadges();
+      const items = evaluate(before);
+      save(); tick(); renderStats(); toast("Fast updated");
+      if (items.length) celebrate(items);
+      return;
+    }
+    if (state.active !== f) { closeFastEditor(); return; }
+    closeFastEditor();
+    if (v.end) { finishFast(v); return; }
+    f.start = v.start; f.goal = v.goal; lastStageIdx = null;
+    if (f.awarded && Date.now() - f.start < f.goal * H) { f.awarded = false; state.pet.xp = Math.max(0, state.pet.xp - GOAL_XP); }
+    save(); renderProtocols(); renderMarkers(); tick(); renderStats(); toast("Fast times updated");
   };
 
   $("clearDemo").onclick = () => {

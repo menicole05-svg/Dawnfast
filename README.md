@@ -24,7 +24,7 @@ Six tabs: **Fast · Water · Meals · Workout · Progress · Me**
 - **Streak freeze:** 1 per week, used automatically if you miss a day
 - **Confetti + sound** celebrations (sound can be turned off)
 - **History** of past fasts, with goal hit/miss chips
-- Edit your start time if you forgot to tap Start
+- Edit when a fast started and ended: the running one, or any finished one (forgot to tap Start or End? just set the real time)
 - Light & dark mode, works great on phones
 - Data is saved in your browser (localStorage) — no account needed
 
