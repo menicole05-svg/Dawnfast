@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<title>Send workouts to JARVIS · Dawnfast</title>
+<title>Send to JARVIS · Dawnfast</title>
 <style>
   :root { --bg: #f3f1fa; --card: #ffffff; --fg: #1f1b3a; --muted: #6b6690; --accent: #5b46c8; }
   @media (prefers-color-scheme: dark) { :root { --bg: #0f0d22; --card: #1a1736; --fg: #f1eefe; --muted: #9d97c4; --accent: #8f7cf0; } }
@@ -20,7 +20,7 @@
 </head>
 <body>
 <main>
-  <h1>Send workouts to JARVIS</h1>
+  <h1>Send to JARVIS</h1>
   <p id="info">Checking…</p>
   <p class="muted" id="note"></p>
   <button id="send" type="button" hidden>Send</button>
@@ -57,7 +57,8 @@
     return text.charAt(0).toUpperCase() + text.slice(1) + tail;
   }
 
-  // Workout names, times and set counts only. No weight, meals, fasting, water or health entries.
+  // Workout names, times and set counts, and fast start and end times with their goal hours.
+  // No weight, meals, water or health entries.
   var demo = state.demo === true;
   var workouts = demo ? [] : state.wk.history.slice(0, 60).map(function (w) {
     return {
@@ -68,17 +69,23 @@
     };
   });
 
+  var hours = function (v) { v = Number(v); return v > 0 && v <= 96 ? v : null; };
+  var fasting = demo ? null : {
+    active: state.active && state.active.start ? { start: state.active.start, goal: hours(state.active.goal) } : null,
+    history: (Array.isArray(state.history) ? state.history : []).slice(0, 30).map(function (f) { return { start: f.start, end: f.end, goal: hours(f.goal) }; })
+  };
+
   if (demo) {
     info.textContent = "Dawnfast is still showing sample data, so no workouts will be sent.";
     note.textContent = "Careful: “Start fresh” in Dawnfast erases what is logged so far, including anything you added yourself.";
     button.textContent = "Tell JARVIS";
   } else {
-    info.textContent = "This sends your last " + workouts.length + " finished workout" + (workouts.length === 1 ? "" : "s") + ": names, times, exercises and set counts. Nothing else.";
+    info.textContent = "This sends your last " + workouts.length + " finished workout" + (workouts.length === 1 ? "" : "s") + " (names, times, exercises and set counts) and your fasting times. Nothing else.";
     note.textContent = "To: " + to;
   }
   button.hidden = false;
   button.onclick = function () {
-    window.opener.postMessage({ type: "dawnfast-export", version: 1, demo: demo, workouts: workouts }, to);
+    window.opener.postMessage({ type: "dawnfast-export", version: 1, demo: demo, workouts: workouts, fasting: fasting }, to);
     button.hidden = true;
     info.textContent = "Sent. You can close this window.";
     setTimeout(function () { window.close(); }, 600);
