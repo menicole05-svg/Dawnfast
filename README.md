@@ -27,6 +27,7 @@ Six tabs: **Fast · Water · Meals · Workout · Progress · Me**
 - Edit when a fast started and ended: the running one, or any finished one (forgot to tap Start or End? just set the real time)
 - Light & dark mode, works great on phones
 - Data is saved in your browser (localStorage) — no account needed
+- **Optional sync (☁️ button):** sign in on each device to see the same data. Saved to a Supabase table (`dawnfast_sync`) where each account can only reach its own row. Changes upload a couple of seconds after you log them; other devices pick them up when opened or within about 30 seconds. If two devices both changed, you choose which copy to keep. Progress photos stay on their own device
 
 ## Food data
 Foods marked **✓ USDA** use values from [USDA FoodData Central](https://fdc.nal.usda.gov) (SR Legacy), which is public domain.
@@ -45,7 +46,7 @@ Foods marked **Estimate** (mostly cooked Filipino dishes) are approximate values
    - **Android (Chrome):** ⋮ menu → **Install app** / **Add to Home screen**
 
 Dawnfast is a PWA: it opens full screen with its own icon and works offline after the first visit.
-Your data is saved on your phone in that browser, so keep using the same browser.
+Your data is saved on your phone in that browser, so keep using the same browser, or turn on sync (☁️) to use more than one.
 
 ## Run it
 It's a single file. Open `index.html` in any browser, or turn on **GitHub Pages** (Settings → Pages → Deploy from branch → `main` / root) to use it on your phone.

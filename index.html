@@ -198,6 +198,13 @@ section h2 { font-family: var(--font-display); font-size: 17px; font-weight: 700
 .link:focus-visible { outline: 2px solid var(--dusk); outline-offset: 2px; border-radius: 4px; }
 .head-right { display: flex; align-items: center; gap: 8px; }
 .icon-btn { padding: 6px 10px; font-size: 15px; line-height: 1; }
+.sync-btn { position: relative; }
+.sync-btn i { position: absolute; right: 1px; top: 1px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--surface); box-sizing: content-box; display: none; }
+.sync-btn[data-state="on"] i { display: block; background: var(--good); }
+.sync-btn[data-state="warn"] i { display: block; background: var(--dawn-1); }
+#syncOn, .sync-pick { display: flex; flex-direction: column; gap: 10px; }
+.sync-box { background: var(--surface-2); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+#syncWho { overflow-wrap: anywhere; }
 
 /* Pet */
 .pet-card { display: grid; grid-template-columns: 140px 1fr; gap: 16px; align-items: center; }
@@ -694,6 +701,7 @@ body.sheet-open { overflow: hidden; }
     <div class="brand"><span class="sun" aria-hidden="true"></span>Dawnfast</div>
     <div class="head-right">
       <div class="streak-pill" title="Days in a row you reached your goal">🔥 <b id="streak">0</b> day streak</div>
+      <button class="icon-btn sync-btn" id="syncBtn" type="button" data-state="off" aria-label="Sync between devices">☁️<i aria-hidden="true"></i></button>
       <button class="icon-btn" id="soundBtn" type="button" aria-label="Turn sound off">🔊</button>
     </div>
   </header>
@@ -1287,6 +1295,31 @@ body.sheet-open { overflow: hidden; }
 </div>
 
 <button type="button" class="resume-pill" id="resumePill" hidden>🏋️ Workout in progress · <b id="resumeTime">0:00</b> · Resume</button>
+
+<div class="sheet-wrap" id="syncSheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="syncTitle">
+    <div class="sheet-head"><h3 id="syncTitle">Sync between devices</h3><button type="button" class="icon-btn" id="syncClose" aria-label="Close">✕</button></div>
+    <form id="syncForm" class="meal-form" novalidate>
+      <p class="sub" style="margin:0">Sign in with the same email and password on your phone and laptop to see the same data. Use your Life Planner account.</p>
+      <label class="field"><span>Email</span><input type="email" id="syncEmail" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label class="field"><span>Password</span><input type="password" id="syncPass" autocomplete="current-password"></label>
+      <p class="sub fe-error" id="syncError" role="alert" hidden></p>
+      <button class="cta" type="submit" id="syncSignIn">Sign in</button>
+    </form>
+    <div id="syncOn" hidden>
+      <div><div class="eyebrow">Signed in</div><b id="syncWho"></b></div>
+      <div class="sub" id="syncStatus" role="status"></div>
+      <div class="sync-pick" id="syncPick" hidden>
+        <p class="sub fe-warn" id="syncPickText"></p>
+        <div class="sync-box"><div class="eyebrow">This device</div><div class="sub" id="syncMine"></div><button type="button" id="syncUseMine">Keep this device's data</button></div>
+        <div class="sync-box" id="syncCloudBox"><div class="eyebrow">Online copy</div><div class="sub" id="syncCloud"></div><button type="button" id="syncUseCloud">Use the online data</button></div>
+      </div>
+      <button type="button" class="cta" id="syncNowBtn">Sync now</button>
+      <button type="button" class="link danger" id="syncOut">Sign out</button>
+      <p class="sub" style="margin:0">Progress photos are not synced. They stay on the device where you added them.</p>
+    </div>
+  </div>
+</div>
 
 <div class="sheet-wrap" id="fastSheet" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fastTitle">
@@ -1999,7 +2032,8 @@ Stretching|Full body|Bodyweight|dur|2.3
     } catch (e) {}
     return sample();
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  let syncFrozen = false; /* true while the page reloads with synced data, so old data can't overwrite it */
+  function save() { if (syncFrozen) return; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} syncSoon(); }
 
   function sample() {
     const now = Date.now();
@@ -5049,11 +5083,228 @@ Stretching|Full body|Bodyweight|dur|2.3
     toast("All clear! " + state.pet.name + " is a fresh egg. Start your first fast!");
   };
 
+  /* ---------- Cloud sync (optional): the same data on every device you sign in on ---------- */
+  const SB_URL = "https://triuqtnzznwomedbhwep.supabase.co";
+  const SB_KEY = "sb_publishable_MuGzP-LNBaemrWTT7e3MTg_TLE0oGv5"; /* public by design: database rules limit each account to its own row */
+  const SYNC_KEY = "dawnfast.sync", APPLIED_KEY = "dawnfast.sync.applied", TABLE = "/rest/v1/dawnfast_sync";
+  const syncMeta = () => { try { return JSON.parse(localStorage.getItem(SYNC_KEY)); } catch (e) { return null; } };
+  const setMeta = m => { try { m ? localStorage.setItem(SYNC_KEY, JSON.stringify(m)) : localStorage.removeItem(SYNC_KEY); } catch (e) {} };
+  const patchMeta = (uid, changes) => { const m = syncMeta(); if (m && m.uid === uid) setMeta(Object.assign(m, changes)); };
+  let syncRunning = false, syncAgain = false, syncNote = "", syncChoice = null, syncDismissed = false;
+
+  /* A fingerprint of what you logged. Values the app recalculates by itself (points, badges, quests,
+     which muscle is selected) are left out, so opening the app never counts as a change. */
+  function fingerprint(d) {
+    const c = JSON.parse(JSON.stringify(d));
+    delete c.rw;
+    if (c.pet) delete c.pet.xp;
+    if (c.active) delete c.active.awarded;
+    if (c.me) ["questExp", "quests", "lastLevel", "gearSeen", "createdAt"].forEach(k => delete c.me[k]);
+    if (c.anatomy) c.anatomy = { sore: c.anatomy.sore, sex: c.anatomy.sex === "m" ? "m" : null };
+    if (c.health && c.health.cycle && !c.health.cycle.on && !(c.health.cycle.starts || []).length) delete c.health.cycle;
+    const stable = v => {
+      if (v === null || typeof v !== "object") return v === null ? undefined : JSON.stringify(v);
+      const parts = Array.isArray(v) ? v.map(x => stable(x) || "null") :
+        Object.keys(v).sort().map(k => { const x = stable(v[k]); return x === undefined ? undefined : JSON.stringify(k) + ":" + x; }).filter(x => x !== undefined);
+      return parts.length ? (Array.isArray(v) ? "[" + parts.join(",") + "]" : "{" + parts.join(",") + "}") : undefined;
+    };
+    const s = stable(c) || "";
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    return s.length + ":" + (h >>> 0).toString(36);
+  }
+
+  async function sbFetch(path, opts) {
+    const o = opts || {}, stop = new AbortController(), timer = setTimeout(() => stop.abort(), 20000);
+    const headers = { apikey: SB_KEY, "Content-Type": "application/json" };
+    if (o.token) headers.Authorization = "Bearer " + o.token;
+    if (o.method && o.method !== "GET") headers.Prefer = "return=representation";
+    try {
+      const res = await fetch(SB_URL + path, { method: o.method || "GET", headers, body: o.body ? JSON.stringify(o.body) : undefined, signal: stop.signal, cache: "no-store" });
+      const text = await res.text();
+      let json = null; try { json = text ? JSON.parse(text) : null; } catch (e) {}
+      if (!res.ok) { const err = new Error((json && (json.msg || json.error_description || json.message)) || "Server error " + res.status); err.status = res.status; throw err; }
+      return json;
+    } finally { clearTimeout(timer); }
+  }
+  const sessionFrom = r => ({ access: r.access_token, refresh: r.refresh_token, expires: Date.now() + r.expires_in * 1000, uid: r.user.id, email: r.user.email });
+  async function freshSession() {
+    const m = syncMeta();
+    if (!m || !m.refresh) return null;
+    if (m.expires - Date.now() > 60000) return m;
+    try {
+      const r = await sbFetch("/auth/v1/token?grant_type=refresh_token", { method: "POST", body: { refresh_token: m.refresh } });
+      patchMeta(m.uid, sessionFrom(r));
+    } catch (e) {
+      const other = syncMeta(); /* another open tab may have renewed it first */
+      if (other && other.refresh !== m.refresh) return other;
+      if (e.status >= 400 && e.status < 500 && e.status !== 429) { patchMeta(m.uid, { refresh: null, access: null }); return null; }
+      throw e;
+    }
+    return syncMeta();
+  }
+
+  /* Don't reload the page while something half-typed or running would be lost */
+  function syncBusy() {
+    const el = document.activeElement;
+    if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return true;
+    if (document.querySelector(".sheet-wrap:not([hidden]):not(#syncSheet)") || !$("celebrate").hidden || !$("restBar").hidden) return true;
+    return wkView === "editor" || !!rcDraft || !!$("mealName").value;
+  }
+  function applyRemote(row, uid) {
+    syncFrozen = true;
+    try {
+      const old = localStorage.getItem(KEY);
+      if (old) try { localStorage.setItem(KEY + ".before-sync", old); } catch (e) {}
+      localStorage.setItem(KEY, JSON.stringify(row.data));
+      patchMeta(uid, { rev: row.rev, base: fingerprint(row.data), at: Date.now() });
+      localStorage.setItem(APPLIED_KEY, String(Date.now()));
+      try { sessionStorage.setItem(APPLIED_KEY, "1"); } catch (e) {}
+    } catch (e) { syncFrozen = false; throw new Error("This browser's storage is full."); }
+    location.reload();
+  }
+  async function pushState(m, rev) {
+    const data = JSON.parse(JSON.stringify(state)), mark = fingerprint(data);
+    let rows;
+    try {
+      rows = rev == null
+        ? await sbFetch(TABLE + "?select=rev", { method: "POST", token: m.access, body: { user_id: m.uid, data } })
+        : await sbFetch(TABLE + "?select=rev&user_id=eq." + m.uid + "&rev=eq." + rev, { method: "PATCH", token: m.access, body: { data, rev: rev + 1 } });
+    } catch (e) { if (e.status !== 409) throw e; rows = []; }
+    if (!rows || !rows.length) { syncAgain = true; return; } /* the other device saved first: look again */
+    patchMeta(m.uid, { rev: rows[0].rev, base: mark, at: Date.now() });
+  }
+  async function syncStep() {
+    const m = await freshSession();
+    if (!m) return;
+    const mine = "&user_id=eq." + m.uid;
+    const head = (await sbFetch(TABLE + "?select=rev" + mine, { token: m.access }))[0];
+    if (!head) {
+      if (state.demo) { syncChoice = { uid: m.uid, row: null }; return; }
+      return pushState(m, null);
+    }
+    const dirty = () => fingerprint(state) !== (syncMeta() || {}).base;
+    if (m.rev === head.rev) { syncChoice = null; if (dirty()) await pushState(m, head.rev); return; }
+    const row = (await sbFetch(TABLE + "?select=rev,data,updated_at" + mine, { token: m.access }))[0];
+    if (!row || !row.data || !Array.isArray(row.data.history)) throw new Error("The online copy could not be read.");
+    const now = syncMeta();
+    if (!now || now.uid !== m.uid) return;
+    if (fingerprint(state) === fingerprint(row.data)) { syncChoice = null; patchMeta(m.uid, { rev: row.rev, base: fingerprint(row.data), at: Date.now() }); return; }
+    /* First sign-in on this device, or both sides changed: you decide, nothing is overwritten silently */
+    if (now.rev == null || dirty()) { syncChoice = { uid: m.uid, row }; return; }
+    syncChoice = null;
+    if (syncBusy()) { syncSoon(5000); return; }
+    applyRemote(row, m.uid);
+  }
+  async function syncNow() {
+    const m = syncMeta();
+    if (!m || !m.refresh || syncFrozen) { renderSync(); return; }
+    if (syncRunning) { syncAgain = true; return; }
+    syncRunning = true; syncNote = ""; renderSync();
+    try {
+      let tries = 0;
+      do { syncAgain = false; await syncStep(); } while (syncAgain && ++tries < 4 && !syncFrozen);
+    } catch (e) {
+      syncNote = !navigator.onLine || e.name === "TypeError" || e.name === "AbortError" ? "Can't reach the server. Your data is safe here and will sync later." : "Sync problem: " + e.message;
+    }
+    syncRunning = false; renderSync();
+    if (syncChoice && !syncDismissed && $("syncSheet").hidden && !syncBusy()) openSync();
+  }
+  let syncTimer = null;
+  function syncSoon(wait) {
+    const m = syncMeta(); if (!m || !m.refresh) return;
+    clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, wait || 2000);
+  }
+
+  function summary(d) {
+    const n = (c, word) => c + " " + word + (c === 1 ? "" : "s");
+    const last = d.history && d.history[0];
+    return [n((d.history || []).length, "fast"), n(d.wk ? d.wk.history.length : 0, "workout"), n((d.meals || []).length, "meal"), n((d.body || []).length, "weigh-in")].join(" · ") +
+      (last ? " · last fast ended " + dayFmt.format(last.end) : "") + (d.active ? " · fasting now" : "") + (d.demo ? " · includes example data" : "");
+  }
+  function renderSync() {
+    const m = syncMeta(), on = !!(m && m.refresh);
+    const btn = $("syncBtn");
+    btn.dataset.state = !on ? "off" : syncChoice || syncNote ? "warn" : "on";
+    btn.setAttribute("aria-label", !on ? "Sync between devices: signed out" : syncChoice ? "Sync needs your choice" : syncNote ? "Sync problem" : "Sync is on");
+    $("syncForm").hidden = on;
+    $("syncOn").hidden = !on;
+    if (!on) return;
+    $("syncWho").textContent = m.email;
+    $("syncStatus").textContent = syncRunning ? "Syncing…" : syncNote || (syncChoice ? "Waiting for your choice below." : m.at ? "Up to date · last synced " + relDay(m.at) + ", " + timeFmt.format(m.at) : "Not synced yet.");
+    const c = syncChoice;
+    $("syncPick").hidden = !c;
+    $("syncNowBtn").hidden = !!c;
+    if (!c) return;
+    $("syncPickText").textContent = c.row ? "This device and your online copy are different. Choose which one to keep. The other one gets replaced."
+      : "This device is still showing the example data banner. If your real records are on another device, sign out here and sign in on that one first.";
+    $("syncMine").textContent = summary(state);
+    $("syncCloudBox").hidden = !c.row;
+    if (c.row) $("syncCloud").textContent = summary(c.row.data) + " · saved " + relDay(Date.parse(c.row.updated_at)) + ", " + timeFmt.format(Date.parse(c.row.updated_at));
+  }
+  function openSync() { renderSync(); $("syncSheet").hidden = false; document.body.classList.add("sheet-open"); }
+  function closeSync() { if (syncChoice) syncDismissed = true; $("syncSheet").hidden = true; document.body.classList.remove("sheet-open"); }
+  $("syncBtn").onclick = () => { syncDismissed = false; openSync(); syncNow(); };
+  $("syncClose").onclick = closeSync;
+  $("syncSheet").addEventListener("click", e => { if (e.target === $("syncSheet")) closeSync(); });
+  $("syncForm").onsubmit = async e => {
+    e.preventDefault();
+    const email = $("syncEmail").value.trim(), password = $("syncPass").value, err = $("syncError");
+    err.hidden = true;
+    if (!email || !password) { err.textContent = "Type your email and password."; err.hidden = false; return; }
+    $("syncSignIn").disabled = true;
+    try {
+      const s = sessionFrom(await sbFetch("/auth/v1/token?grant_type=password", { method: "POST", body: { email, password } }));
+      const old = syncMeta();
+      setMeta(old && old.uid === s.uid ? Object.assign(old, s) : Object.assign({ rev: null, base: null, at: null }, s));
+      $("syncPass").value = ""; document.activeElement.blur(); syncDismissed = false; syncChoice = null;
+      syncNow();
+    } catch (x) {
+      err.textContent = x.status === 400 ? "Wrong email or password." : x.status ? x.message : "Can't reach the server. Check your internet.";
+      err.hidden = false;
+    }
+    $("syncSignIn").disabled = false;
+  };
+  $("syncNowBtn").onclick = () => syncNow();
+  $("syncOut").onclick = () => {
+    const m = syncMeta();
+    setMeta(null); syncChoice = null; syncNote = ""; clearTimeout(syncTimer); renderSync();
+    if (m && m.access) sbFetch("/auth/v1/logout?scope=local", { method: "POST", token: m.access }).catch(() => {});
+    toast("Signed out. Your data stays on this device.");
+  };
+  $("syncUseMine").onclick = async () => {
+    const c = syncChoice; if (!c || syncRunning) return;
+    syncRunning = true; syncChoice = null; syncNote = ""; renderSync();
+    try {
+      const m = await freshSession();
+      if (m && m.uid === c.uid) {
+        if (c.row) try { localStorage.setItem(KEY + ".replaced-online", JSON.stringify(c.row.data)); } catch (e) {}
+        await pushState(m, c.row ? c.row.rev : null);
+      }
+    } catch (e) { syncNote = "Sync problem: " + e.message; syncChoice = c; }
+    syncRunning = false; renderSync();
+    if (syncAgain) syncNow();
+  };
+  $("syncUseCloud").onclick = () => {
+    const c = syncChoice; if (!c || !c.row || syncRunning) return;
+    try { applyRemote(c.row, c.uid); } catch (e) { syncNote = e.message; renderSync(); }
+  };
+  function startSync() {
+    renderSync();
+    try { if (sessionStorage.getItem(APPLIED_KEY)) { sessionStorage.removeItem(APPLIED_KEY); toast("Updated with your synced data ☁️"); } } catch (e) {}
+    window.addEventListener("storage", e => { if (e.key === APPLIED_KEY) { syncFrozen = true; location.reload(); } });
+    window.addEventListener("online", () => syncNow());
+    document.addEventListener("visibilitychange", () => syncNow());
+    setInterval(() => { if (!document.hidden) syncNow(); }, 30000);
+    syncNow();
+  }
+
   migrate(); migrateCreatine(); migrateWorkouts(); migrateMe(); migrateGrocery(); renderSoundBtn();
   renderProtocols(); renderMarkers(); tick(); renderStats();
   go(location.hash.slice(1), true);
   setInterval(tick, 1000);
   setInterval(renderStats, 60000);
+  startSync();
 })();
 </script>
 
