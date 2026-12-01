@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Send workouts to JARVIS · Dawnfast</title>
+<style>
+  :root { --bg: #f3f1fa; --card: #ffffff; --fg: #1f1b3a; --muted: #6b6690; --accent: #5b46c8; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0f0d22; --card: #1a1736; --fg: #f1eefe; --muted: #9d97c4; --accent: #8f7cf0; } }
+  body { margin: 0; padding: 20px; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 360px; margin: 0 auto; background: var(--card); border-radius: 16px; padding: 20px; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  p { margin: 8px 0; }
+  .muted { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+  button { width: 100%; min-height: 48px; margin-top: 12px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  button[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Send workouts to JARVIS</h1>
+  <p id="info">Checking…</p>
+  <p class="muted" id="note"></p>
+  <button id="send" type="button" hidden>Send</button>
+</main>
+<script>
+(function () {
+  "use strict";
+  // Only these exact addresses can ever receive data. Add JARVIS's address here.
+  var ALLOWED = [];
+
+  var info = document.getElementById("info"), note = document.getElementById("note"), button = document.getElementById("send");
+  var to = new URLSearchParams(location.search).get("to");
+  function stop(text) { info.textContent = text; }
+
+  if (ALLOWED.indexOf(to) < 0) return stop("This address is not allowed to receive your workouts. Nothing was sent.");
+  if (!window.opener) return stop("Open this page with the Sync button in JARVIS.");
+
+  var state = null;
+  try { state = JSON.parse(localStorage.getItem("dawnfast.v1")); } catch (e) {}
+  if (!state || !state.wk || !Array.isArray(state.wk.history)) return stop("No workout data was found in this browser.");
+
+  // Turns an exercise ID such as "squat-barbell" back into "Squat (barbell)".
+  var EQUIP = ["cardio-machine", "smith-machine", "ez-bar", "barbell", "dumbbell", "machine", "cable", "kettlebell", "plate", "band", "bodyweight", "cardio", "other"];
+  var custom = {};
+  (state.wk.custom || []).forEach(function (x) { custom[x.id] = x.n; });
+  function nameOf(id) {
+    if (Object.prototype.hasOwnProperty.call(custom, id)) return String(custom[id]);
+    var text = String(id), tail = "";
+    EQUIP.some(function (e) {
+      if (text.length <= e.length || text.slice(-e.length - 1) !== "-" + e) return false;
+      text = text.slice(0, -e.length - 1); tail = " (" + e.replace(/-/g, " ") + ")"; return true;
+    });
+    text = text.replace(/-/g, " ");
+    return text.charAt(0).toUpperCase() + text.slice(1) + tail;
+  }
+
+  // Workout names, times and set counts only. No weight, meals, fasting, water or health entries.
+  var demo = state.demo === true;
+  var workouts = demo ? [] : state.wk.history.slice(0, 60).map(function (w) {
+    return {
+      start: w.start, end: w.end, name: String(w.name || "Workout"),
+      exercises: (w.items || []).map(function (it) {
+        return { name: nameOf(it.ex), sets: (it.sets || []).filter(function (s) { return s.done; }).length };
+      })
+    };
+  });
+
+  if (demo) {
+    info.textContent = "Dawnfast is still showing sample data, so no workouts will be sent.";
+    note.textContent = "Careful: “Start fresh” in Dawnfast erases what is logged so far, including anything you added yourself.";
+    button.textContent = "Tell JARVIS";
+  } else {
+    info.textContent = "This sends your last " + workouts.length + " finished workout" + (workouts.length === 1 ? "" : "s") + ": names, times, exercises and set counts. Nothing else.";
+    note.textContent = "To: " + to;
+  }
+  button.hidden = false;
+  button.onclick = function () {
+    window.opener.postMessage({ type: "dawnfast-export", version: 1, demo: demo, workouts: workouts }, to);
+    button.hidden = true;
+    info.textContent = "Sent. You can close this window.";
+    setTimeout(function () { window.close(); }, 600);
+  };
+})();
+</script>
+</body>
+</html>
