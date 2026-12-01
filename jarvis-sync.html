@@ -29,7 +29,7 @@
 (function () {
   "use strict";
   // Only these exact addresses can ever receive data. Add JARVIS's address here.
-  var ALLOWED = [];
+  var ALLOWED = ["https://jarvis-alpha-neon.vercel.app"];
 
   var info = document.getElementById("info"), note = document.getElementById("note"), button = document.getElementById("send");
   var to = new URLSearchParams(location.search).get("to");
