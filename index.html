@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0f0d22">
 <meta name="description" content="Fasting, water, meals, workouts and your fitness avatar in one app.">
 <link rel="manifest" href="manifest.json">
@@ -68,7 +68,7 @@ body {
   padding-block: 20px 48px;
   display: flex; flex-direction: column; gap: 18px;
 }
-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
 .brand { font-family: var(--font-display); font-weight: 800; font-size: 24px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; }
 .brand .sun { width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(160deg, var(--dawn-2), var(--dawn-1)); box-shadow: 0 0 18px color-mix(in srgb, var(--dawn-1) 60%, transparent); }
 .streak-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-weight: 700; font-size: 13px; }
@@ -198,6 +198,19 @@ section h2 { font-family: var(--font-display); font-size: 17px; font-weight: 700
 .link:focus-visible { outline: 2px solid var(--dusk); outline-offset: 2px; border-radius: 4px; }
 .head-right { display: flex; align-items: center; gap: 8px; }
 .icon-btn { padding: 6px 10px; font-size: 15px; line-height: 1; }
+.settings-btn, .close-btn { min-width: 44px; min-height: 44px; font-size: 20px; padding: 0; display: inline-grid; place-items: center; flex: 0 0 auto; }
+.close-btn { font-size: 18px; }
+.brand { min-width: 0; white-space: nowrap; }
+.streak-pill { white-space: nowrap; flex: 0 1 auto; min-width: 0; }
+@media (max-width: 400px) { .brand { font-size: 21px; gap: 8px; } .streak-pill { padding: 6px 10px; font-size: 12px; } .head-right { gap: 6px; } }
+.pref-section { display: flex; flex-direction: column; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; margin-bottom: 12px; }
+.pref-h { margin: 0; font-family: var(--font-display); font-size: 16px; font-weight: 800; }
+.pref-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pref-row > div { min-width: 0; }
+.seg-toggle { min-height: 44px; min-width: 84px; padding: 8px 16px; font-size: 15px; flex: 0 0 auto; }
+.seg-toggle[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+#syncSheet .cta, #syncSheet .field input { min-height: 48px; }
+#syncSheet .link.danger { min-height: 44px; padding: 10px 0; font-size: 15px; }
 .sync-btn { position: relative; }
 .sync-btn i { position: absolute; right: 1px; top: 1px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--surface); box-sizing: content-box; display: none; }
 .sync-btn[data-state="on"] i { display: block; background: var(--good); }
@@ -473,8 +486,8 @@ body.resting .toast { bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
 body.resting .wrap { padding-bottom: 176px; }
 .resume-pill:hover { transform: translateX(-50%) translateY(-1px); }
 .resume-pill b { font-family: var(--font-mono); font-weight: 500; }
-.sheet-wrap { position: fixed; inset: 0; z-index: 45; background: color-mix(in srgb, #000 45%, transparent); display: flex; align-items: flex-end; justify-content: center; }
-.sheet { background: var(--bg); width: 100%; max-width: 600px; max-height: 88vh; max-height: 88dvh; overflow-y: auto; border-radius: 24px 24px 0 0;
+.sheet-wrap { position: fixed; inset: 0; padding-bottom: var(--kb, 0px); z-index: 45; background: color-mix(in srgb, #000 45%, transparent); display: flex; align-items: flex-end; justify-content: center; }
+.sheet { background: var(--bg); width: 100%; max-width: 600px; max-height: 88vh; max-height: calc(88dvh - var(--kb, 0px)); overflow-y: auto; overscroll-behavior: contain; scroll-padding-bottom: 24px; border-radius: 24px 24px 0 0;
   padding: 16px max(16px, env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); animation: sheetUp .28s cubic-bezier(.2,.8,.2,1); }
 @keyframes sheetUp { from { transform: translateY(40px); opacity: .5 } to { transform: none; opacity: 1 } }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
@@ -701,8 +714,7 @@ body.sheet-open { overflow: hidden; }
     <div class="brand"><span class="sun" aria-hidden="true"></span>Dawnfast</div>
     <div class="head-right">
       <div class="streak-pill" title="Days in a row you reached your goal">🔥 <b id="streak">0</b> day streak</div>
-      <button class="icon-btn sync-btn" id="syncBtn" type="button" data-state="off" aria-label="Sync between devices">☁️<i aria-hidden="true"></i></button>
-      <button class="icon-btn" id="soundBtn" type="button" aria-label="Turn sound off">🔊</button>
+      <button class="icon-btn sync-btn settings-btn" id="syncBtn" type="button" data-state="off" aria-label="Settings">⚙️<i aria-hidden="true"></i></button>
     </div>
   </header>
 
@@ -1298,7 +1310,12 @@ body.sheet-open { overflow: hidden; }
 
 <div class="sheet-wrap" id="syncSheet" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="syncTitle">
-    <div class="sheet-head"><h3 id="syncTitle">Sync between devices</h3><button type="button" class="icon-btn" id="syncClose" aria-label="Close">✕</button></div>
+    <div class="sheet-head"><h3 id="syncTitle">Settings</h3><button type="button" class="icon-btn close-btn" id="syncClose" aria-label="Close">✕</button></div>
+    <div class="pref-section">
+      <div class="pref-row"><div><b>Sound</b><div class="sub">Beeps and celebration sounds</div></div><button type="button" id="soundBtn" class="seg-toggle" aria-pressed="true">On</button></div>
+    </div>
+    <div class="pref-section">
+    <h4 class="pref-h">Account &amp; sync</h4>
     <form id="syncForm" class="meal-form" novalidate>
       <p class="sub" style="margin:0">Sign in with the same email and password on your phone and laptop to see the same data. Use your Life Planner account.</p>
       <label class="field"><span>Email</span><input type="email" id="syncEmail" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
@@ -1317,6 +1334,7 @@ body.sheet-open { overflow: hidden; }
       <button type="button" class="cta" id="syncNowBtn">Sync now</button>
       <button type="button" class="link danger" id="syncOut">Sign out</button>
       <p class="sub" style="margin:0">Progress photos are not synced. They stay on the device where you added them.</p>
+    </div>
     </div>
   </div>
 </div>
@@ -2534,8 +2552,9 @@ Stretching|Full body|Bodyweight|dur|2.3
     } catch (e) {}
   }
   function renderSoundBtn() {
-    $("soundBtn").textContent = state.sound ? "🔊" : "🔇";
-    $("soundBtn").setAttribute("aria-label", state.sound ? "Turn sound off" : "Turn sound on");
+    $("soundBtn").textContent = state.sound ? "🔊 On" : "🔇 Off";
+    $("soundBtn").setAttribute("aria-pressed", String(!!state.sound));
+    $("soundBtn").setAttribute("aria-label", state.sound ? "Sound is on. Tap to turn off" : "Sound is off. Tap to turn on");
   }
   $("soundBtn").onclick = () => { state.sound = !state.sound; save(); renderSoundBtn(); if (state.sound) sound("win"); toast(state.sound ? "Sound on" : "Sound off"); };
 
@@ -5226,7 +5245,7 @@ Stretching|Full body|Bodyweight|dur|2.3
     const m = syncMeta(), on = !!(m && m.refresh);
     const btn = $("syncBtn");
     btn.dataset.state = !on ? "off" : syncChoice || syncNote ? "warn" : "on";
-    btn.setAttribute("aria-label", !on ? "Sync between devices: signed out" : syncChoice ? "Sync needs your choice" : syncNote ? "Sync problem" : "Sync is on");
+    btn.setAttribute("aria-label", "Settings" + (!on ? "" : syncChoice ? ". Sync needs your choice" : syncNote ? ". Sync problem" : ". Sync is on"));
     $("syncForm").hidden = on;
     $("syncOn").hidden = !on;
     if (!on) return;
@@ -5245,6 +5264,13 @@ Stretching|Full body|Bodyweight|dur|2.3
   function openSync() { renderSync(); $("syncSheet").hidden = false; document.body.classList.add("sheet-open"); }
   function closeSync() { if (syncChoice) syncDismissed = true; $("syncSheet").hidden = true; document.body.classList.remove("sheet-open"); }
   $("syncBtn").onclick = () => { syncDismissed = false; openSync(); syncNow(); };
+  /* Keep sheets above the on-screen keyboard so the Sign in button can always be tapped */
+  (function () {
+    const vv = window.visualViewport; if (!vv) return;
+    const fit = () => { const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)); document.documentElement.style.setProperty("--kb", kb > 80 ? kb + "px" : "0px"); };
+    vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); fit();
+    document.addEventListener("focusin", e => { if (e.target.closest && e.target.closest(".sheet")) setTimeout(() => { try { e.target.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (x) {} }, 300); });
+  })();
   $("syncClose").onclick = closeSync;
   $("syncSheet").addEventListener("click", e => { if (e.target === $("syncSheet")) closeSync(); });
   $("syncForm").onsubmit = async e => {
