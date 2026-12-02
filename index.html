@@ -276,6 +276,9 @@ section h2 { font-family: var(--font-display); font-size: 17px; font-weight: 700
 .tab[aria-current="page"] .ti { filter: none; opacity: 1; transform: translateY(-2px) scale(1.08); }
 .tab:focus-visible { outline: 2px solid var(--dusk); outline-offset: -2px; }
 .wrap { padding-block: 20px 112px; }
+/* Phone status bar / notch: keep the header (and the settings button) below it */
+.wrap { padding-top: calc(20px + env(safe-area-inset-top, 0px)); }
+@media (display-mode: standalone) { .wrap { padding-top: calc(28px + env(safe-area-inset-top, 0px)); } }
 .toast { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
 
 /* Shared form bits */
