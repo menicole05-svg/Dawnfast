@@ -57,14 +57,22 @@
     return text.charAt(0).toUpperCase() + text.slice(1) + tail;
   }
 
-  // Workout names, times and set counts, and fast start and end times with their goal hours.
-  // No weight, meals, water or health entries.
+  // Workout names, times, and for each exercise the sets you finished: reps and the kg you lifted (or seconds).
+  // Fast start and end times with their goal hours. No body weight, meals, water or health entries.
+  function num(v, max) { v = Number(v); return isFinite(v) && v > 0 && v <= max ? Math.round(v * 10) / 10 : null; }
   var demo = state.demo === true;
   var workouts = demo ? [] : state.wk.history.slice(0, 60).map(function (w) {
     return {
       start: w.start, end: w.end, name: String(w.name || "Workout"),
       exercises: (w.items || []).map(function (it) {
-        return { name: nameOf(it.ex), sets: (it.sets || []).filter(function (s) { return s.done; }).length };
+        var done = (it.sets || []).filter(function (s) { return s.done; });
+        return {
+          name: nameOf(it.ex), sets: done.length,
+          // k "n" is a normal set; warm-up sets are left out so they do not look like working weight.
+          detail: done.filter(function (s) { return s.k !== "w"; }).slice(0, 12).map(function (s) {
+            return { kg: num(s.w, 1000), reps: num(s.r, 1000), sec: num(s.sec, 36000) };
+          })
+        };
       })
     };
   });
@@ -80,7 +88,7 @@
     note.textContent = "Careful: “Start fresh” in Dawnfast erases what is logged so far, including anything you added yourself.";
     button.textContent = "Tell JARVIS";
   } else {
-    info.textContent = "This sends your last " + workouts.length + " finished workout" + (workouts.length === 1 ? "" : "s") + " (names, times, exercises and set counts) and your fasting times. Nothing else.";
+    info.textContent = "This sends your last " + workouts.length + " finished workout" + (workouts.length === 1 ? "" : "s") + " (names, times, exercises, and the reps and kg of each finished set) and your fasting times. Nothing else.";
     note.textContent = "To: " + to;
   }
   button.hidden = false;
